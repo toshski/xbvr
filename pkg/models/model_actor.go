@@ -63,6 +63,7 @@ type RequestActorList struct {
 	Sites          []optional.String `json:"sites"`
 	Tags           []optional.String `json:"tags"`
 	Attributes     []optional.String `json:"attributes"`
+	ActorFilter    optional.String   `json:"actorFilter"`
 	JumpTo         optional.String   `json:"jumpTo"`
 	MinAge         optional.Int      `json:"min_age"`
 	MaxAge         optional.Int      `json:"max_age"`
@@ -181,6 +182,19 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 		}
 		if i.OrElse("") == "favourite" {
 			tx = tx.Where("actors.favourite = ?", true)
+		}
+	}
+
+	if r.ActorFilter.OrElse("") != "" {
+		filter := r.ActorFilter.OrElse("")
+		if strings.Count(filter, "-") == 4 {
+			filter = strings.ReplaceAll(strings.ToLower(filter), "https://stashdb.org/performers/", "")
+			tx = tx.Where("(select count(*) from external_reference_links erl_af where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and erl_af.external_id = ?) > 0", filter)
+		} else {
+			// probably dont need to check stash for the  aliases as if they are linked they will have been pulled over
+			//tx = tx.Where("(name like ? or aliases like ? or (select count(*) from external_reference_links erl_af JOIN  external_references er_af  on  erl_af.external_reference_id  = er_af.id where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and (JSON_VALUE(er_af.external_data , '$.name') like ? or JSON_SEARCH(er_af.external_data, 'one', ?, NULL, '$.aliases') is not NULL)) > 0)", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%")
+			filter = "%" + r.ActorFilter.OrElse("%") + "%"
+			tx = tx.Where("(name like ? or aliases like ? or (select count(*) from external_reference_links erl_af JOIN  external_references er_af  on  erl_af.external_reference_id  = er_af.id where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and (JSON_VALUE(er_af.external_data , '$.name') like ? )) > 0)", filter, filter, filter)
 		}
 	}
 
