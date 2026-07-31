@@ -22,8 +22,8 @@
     </div>
 
     <div class="is-divider" data-content="Sorting"></div>
-      <b-field label="Filter actor">
-        <b-input v-model="actorFilter" placeholder="Filter actor" @input="debouncedSearch" custom-class="field-extra"/>
+      <b-field :label="$t('Filter Actor')" label-position="on-border">
+        <b-input v-model="actorFilter" placeholder="Name, Alias or Stash Id" @input="debouncedSearch" custom-class="field-extra"/>
       </b-field>
     <b-field :label="$t('Sort by')" label-position="on-border" :addons="true" class="field-extra">
       <div class="control is-expanded">
