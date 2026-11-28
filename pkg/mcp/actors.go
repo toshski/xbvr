@@ -1,0 +1,127 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/markphelps/optional"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/xbapps/xbvr/pkg/models"
+)
+
+// ActorLister is the seam to the existing actor query code.
+type ActorLister func(ctx context.Context, req models.RequestActorList) (total int, actors []models.Actor, err error)
+
+type ListActorInput struct {
+	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per file. Defaults to a small set. id is always included."`
+
+	DlState         string   `json:"dlState,omitempty" jsonschema:"specify available"`
+	Limit           *int     `json:"limit,omitempty" jsonschema:"total number of actors to return"`
+	Offset          *int     `json:"offset,omitempty" jsonschema:"starting offset for readin actors"`
+	Lists           []string `json:"lists,omitempty" jsonschema:"valid values favourite, watchlist"`
+	Cast            []string `json:"cast,omitempty" jsonschema:"list of actor names to include, prefix with a ! to exclude an actor"`
+	Sites           []string `json:"sites,omitempty" jsonschema:"include actors at these sites, prefix with & for sites actors must be in and ! for sites they connot be in"`
+	Attributes      []string `json:"attributes,omitempty" jsonschema:"get the list of valid attributes from get_actor_filters tool"`
+	JumpTo          string   `json:"jumpTo,omitempty" jsonschema:"jump to actors starting with this letter"`
+	MinAge          *int     `json:"min_age,omitempty" jsonschema:"minimum age"`
+	MaxAge          *int     `json:"max_age,omitempty" jsonschema:"maximum age"`
+	MinHeight       *int     `json:"min_height,omitempty" jsonschema:"minimum height"`
+	MaxHeight       *int     `json:"max_height,omitempty" jsonschema:"minimum height"`
+	MinWeight       *int     `json:"min_weight,omitempty" jsonschema:"minimum eight"`
+	MaxWeight       *int     `json:"max_weight,omitempty" jsonschema:"minimum weight"`
+	MinCount        *int     `json:"min_count,omitempty" jsonschema:"minimum scene count"`
+	MaxCount        *int     `json:"max_count,omitempty" jsonschema:"minimum scene count"`
+	MinAvail        *int     `json:"min_avail,omitempty" jsonschema:"minimum scenes available to play"`
+	MaxAvail        *int     `json:"max_avail,omitempty" jsonschema:"maximum scenes available to play"`
+	MinRating       *float64 `json:"min_rating,omitempty" jsonschema:"minimun actor rating"`
+	MaxRating       *float64 `json:"max_rating,omitempty" jsonschema:"maximum actor rating"`
+	MinSceneRating  *float64 `json:"min_scene_rating,omitempty" jsonschema:"minimum average scene rating for the actor"`
+	MaxSceneRating  *float64 `json:"max_scene_rating,omitempty" jsonschema:"maximum average scene rating for the actor"`
+	Sort            string   `json:"sort,omitempty" jsonschema:"name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc"`
+	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
+	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date File db row Created From"`
+	DatedCreatedTo  string   `json:"datedCreatedTo,omitempty" jsonschema:"Date File db row Created Until"`
+	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date File db row Modified From"`
+	DateUpdatedTo   string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date File db row Modified Until"`
+}
+
+// ---- Registration ----
+
+func registerActorTools(s *sdk.Server, d Deps) {
+	if d.ListActors == nil {
+		return
+	}
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "list_actors",
+		Description: "List or search actors in the XBVR library with optional filters and paging. " +
+			"Use `fields` to limit output. Available fields: " + strings.Join(actorProj.Names(), ", "),
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+	}, listActorHandler(d))
+
+}
+
+// ---- Handler ----
+
+func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListActorInput) (*sdk.CallToolResult, ListOutput, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in ListActorInput) (*sdk.CallToolResult, ListOutput, error) {
+		// Validate fields first so a bad request never reaches the database.
+		fields, err := actorProj.Resolve(in.Fields)
+		if err != nil {
+			return nil, ListOutput{}, err
+		}
+
+		//limit, offset := clampPaging(in.Limit, in.Offset)
+		limit := defaultLimit
+		offset := 0
+
+		total, files, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
+		if err != nil {
+			return nil, ListOutput{}, fmt.Errorf("list actor: %w", err)
+		}
+
+		out := ListOutput{
+			Total:   total,
+			Offset:  offset,
+			Limit:   limit,
+			HasMore: offset+len(files) < total,
+			Items:   actorProj.ProjectAll(files, fields),
+		}
+		return nil, out, nil // SDK fills in text + structured content from out
+	}
+}
+
+func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorList {
+	r := models.RequestActorList{
+		Limit:            optional.NewInt(limit),
+		Offset:           optional.NewInt(offset),
+		DlState:          optStr(in.DlState),
+		Sort:             optStr(in.Sort),
+		Lists:            optStrs(in.Lists),
+		Cast:             optStrs(in.Cast),
+		Sites:            optStrs(in.Sites),
+		Attributes:       optStrs(in.Attributes),
+		JumpTo:           optStr(in.JumpTo),
+		MinAge:           optInt(in.MinAge),
+		MaxAge:           optInt(in.MaxAge),
+		MinHeight:        optInt(in.MinHeight),
+		MaxHeight:        optInt(in.MaxHeight),
+		MinWeight:        optInt(in.MinWeight),
+		MaxWeight:        optInt(in.MaxWeight),
+		MinCount:         optInt(in.MinCount),
+		MaxCount:         optInt(in.MaxCount),
+		MinAvail:         optInt(in.MinAvail),
+		MaxAvail:         optInt(in.MaxAvail),
+		MinRating:        optFloat64(in.MinRating),
+		MaxRating:        optFloat64(in.MaxRating),
+		MinSceneRating:   optFloat64(in.MinSceneRating),
+		MaxSceneRating:   optFloat64(in.MaxSceneRating),
+		FilterSQL:        optStr(in.FilterSQL),
+		DateCreatedFrom:  optStr(in.DateCreatedFrom),
+		DatedCreatedTo:   optStr(in.DatedCreatedTo),
+		DateModifiedFrom: optStr(in.DateUpdatedFrom),
+		DateUpdatedTo:    optStr(in.DateUpdatedTo),
+	}
+
+	return r
+}

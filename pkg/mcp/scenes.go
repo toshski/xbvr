@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/markphelps/optional" // VERIFY: import path used in go.mod
+	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/xbapps/xbvr/pkg/models"
 )
@@ -51,7 +51,7 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 		Name: "list_scenes",
 		Description: "List or search scenes in the XBVR library with optional filters and paging. " +
 			"Use `fields` to limit output. Available fields: " + strings.Join(sceneProj.Names(), ", "),
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, // VERIFY field name
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 	}, listScenesHandler(d))
 }
 
@@ -111,29 +111,4 @@ func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneLi
 		r.Volume = optional.NewInt(*in.Volume)
 	}
 	return r
-}
-
-func optStr(s string) optional.String {
-	if s == "" {
-		return optional.String{}
-	}
-	return optional.NewString(s)
-}
-
-func optStrs(in []string) []optional.String {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]optional.String, 0, len(in))
-	for _, s := range in {
-		out = append(out, optional.NewString(s))
-	}
-	return out
-}
-
-func optBool(b *bool) optional.Bool {
-	if b == nil {
-		return optional.Bool{}
-	}
-	return optional.NewBool(*b)
 }

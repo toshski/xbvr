@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	// VERIFY: import path used in go.mod
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/models"
@@ -40,7 +39,7 @@ func registerFileTools(s *sdk.Server, d Deps) {
 		Name: "list_files",
 		Description: "List or search files in the XBVR library with optional filters and paging. " +
 			"Use `fields` to limit output. Available fields: " + strings.Join(fileProj.Names(), ", "),
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, // VERIFY field name
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 	}, listFilesHandler(d))
 
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -29,6 +30,7 @@ type Deps struct {
 	ListScenes SceneLister
 	GetFilters FiltersLister
 	ListFiles  FileLister
+	ListActors ActorLister
 }
 
 // New builds the MCP server and registers every tool whose dependency is set.
@@ -42,6 +44,7 @@ func New(d Deps) *sdk.Server {
 	registerSceneTools(s, d)
 	registerFilterTools(s, d)
 	registerFileTools(s, d)
+	registerActorTools(s, d)
 	return s
 }
 
@@ -99,4 +102,56 @@ func clampPaging(limit, offset *int) (int, int) {
 		o = 0
 	}
 	return l, o
+}
+func optStr(s string) optional.String {
+	if s == "" {
+		return optional.String{}
+	}
+	return optional.NewString(s)
+}
+
+func optStrs(in []string) []optional.String {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]optional.String, 0, len(in))
+	for _, s := range in {
+		out = append(out, optional.NewString(s))
+	}
+	return out
+}
+
+func optBool(b *bool) optional.Bool {
+	if b == nil {
+		return optional.Bool{}
+	}
+	return optional.NewBool(*b)
+}
+func optInt(i *int) optional.Int {
+	if i == nil {
+		return optional.Int{}
+	}
+	return optional.NewInt(*i)
+}
+func optIntDefault(i *int, d int) optional.Int {
+	if i == nil {
+		o := optional.Int{}
+		o.Set(d)
+		return o
+	}
+	return optional.NewInt(*i)
+}
+func optFloat64(f *float64) optional.Float64 {
+	if f == nil {
+		return optional.Float64{}
+	}
+	return optional.NewFloat64(*f)
+}
+func optFloat64Default(f *float64, d float64) optional.Float64 {
+	if f == nil {
+		o := optional.Float64{}
+		o.Set(d)
+		return o
+	}
+	return optional.NewFloat64(*f)
 }

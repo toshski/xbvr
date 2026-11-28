@@ -171,6 +171,11 @@ func StartServer(version, commit, branch, date string) {
 				res := api.ListFiles(r)
 				return len(res), res, nil
 			},
+			ListActors: func(ctx context.Context, r models.RequestActorList) (int, []models.Actor, error) {
+				log.Infof("MCP list_actors: %+v", r)
+				res := models.QueryActors(r, true)
+				return res.Results, res.Actors, nil
+			},
 		}
 		authHandleExact("/mcp", common.IsUIAuthEnabled(), common.GetUISecret, mcp.Handler(deps, nil))
 		log.Infof("MCP endpoint enabled at /mcp")

@@ -43,7 +43,7 @@ func registerFilterTools(s *sdk.Server, d Deps) {
 		Name: "get_scene_filters",
 		Description: "Gets the list of cast, tag, site, release_month, and attributes to search scenes. " +
 			"Values can be passed to the matching list_scenes arguments (volumes give the volume id).",
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, // VERIFY field name
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 	}, getSceneFiltersHandler(d))
 }
 
