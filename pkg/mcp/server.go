@@ -9,11 +9,26 @@ import (
 
 const serverVersion = "0.1.0" // TODO: wire to common.CurrentVersion
 
+const (
+	defaultLimit = 99999
+	maxLimit     = 99999
+)
+
+// ListOutput is shared by all list-style tools.
+type ListOutput struct {
+	Total   int              `json:"total"`
+	Offset  int              `json:"offset"`
+	Limit   int              `json:"limit"`
+	HasMore bool             `json:"has_more"`
+	Items   []map[string]any `json:"items"`
+}
+
 // Deps is the seam between the MCP layer and the rest of xbvr.
 // A nil field means the corresponding tool is not registered.
 type Deps struct {
 	ListScenes SceneLister
 	GetFilters FiltersLister
+	ListFiles  FileLister
 }
 
 // New builds the MCP server and registers every tool whose dependency is set.
@@ -26,6 +41,7 @@ func New(d Deps) *sdk.Server {
 	)
 	registerSceneTools(s, d)
 	registerFilterTools(s, d)
+	registerFileTools(s, d)
 	return s
 }
 
@@ -61,4 +77,26 @@ func originGuard(allowed []string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ---- Helpers ----
+
+func clampPaging(limit, offset *int) (int, int) {
+	l, o := defaultLimit, 0
+	if limit != nil {
+		l = *limit
+	}
+	if offset != nil {
+		o = *offset
+	}
+	if l < 1 {
+		l = defaultLimit
+	}
+	if l > maxLimit {
+		l = maxLimit
+	}
+	if o < 0 {
+		o = 0
+	}
+	return l, o
 }

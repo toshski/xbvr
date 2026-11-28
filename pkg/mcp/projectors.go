@@ -20,10 +20,14 @@ var sceneProj = NewProjector[models.Scene](
 	// }),
 )
 var volumeProj = NewProjector[models.Volume](
-	WithDefaults[models.Volume]("id", "name"), // TODO: match real json names
-	WithDeny[models.Volume]("path"),           // TODO: decide deliberately; paths reveal filesystem layout
+	WithDefaults[models.Volume]("id", "name"),
+	WithDeny[models.Volume](),
+)
+
+var fileProj = NewProjector[models.File](
+	WithDefaults[models.File]("id", "filename"), // TODO: match real json names
+	WithDeny[models.File](),                     // TODO: decide deliberately; paths reveal filesystem layout
 )
 
 // Later:
 // var actorProj = NewProjector[models.Actor](WithDefaults[models.Actor]("id", "name"), ...)
-// var fileProj  = NewProjector[models.File](WithDefaults[models.File]("id", "filename", "size"), WithDeny[models.File]("path"))

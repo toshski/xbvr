@@ -158,11 +158,18 @@ func StartServer(version, commit, branch, date string) {
 		}
 		deps := mcp.Deps{
 			ListScenes: func(ctx context.Context, r models.RequestSceneList) (int, []models.Scene, error) {
-				res := models.QueryScenes(r, false)
+				log.Infof("MCP list_scenes: %+v", r)
+				res := models.QueryScenes(r, true)
 				return res.Results, res.Scenes, nil
 			},
 			GetFilters: func(ctx context.Context) (mcp.FilterData, error) {
+				log.Infof("MCP get_scene_filters:")
 				return mcp.FilterData(api.GetFilters("", "")), nil
+			},
+			ListFiles: func(ctx context.Context, r api.RequestFileList) (int, []models.File, error) {
+				log.Infof("MCP list_scenes: %+v", r)
+				res := api.ListFiles(r)
+				return len(res), res, nil
 			},
 		}
 		authHandleExact("/mcp", common.IsUIAuthEnabled(), common.GetUISecret, mcp.Handler(deps, nil))

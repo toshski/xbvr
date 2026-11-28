@@ -7,13 +7,7 @@ import (
 
 	"github.com/markphelps/optional" // VERIFY: import path used in go.mod
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/models"
-)
-
-const (
-	defaultLimit = 99999
-	maxLimit     = 99999
 )
 
 // SceneLister is the seam to the existing scene query code.
@@ -39,21 +33,12 @@ type ListScenesInput struct {
 	ReleaseMonth     string   `json:"release_month,omitempty" jsonschema:"Release month, YYYY-MM"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"Sort order"` // TODO: enumerate real values
 	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
-	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Date Scenes Released From"`
-	DateReleasedTo   string   `json:"dateReleasedTo,omitempty" jsonschema:"Date Scenes Released Until"`
-	DateCreatedFrom  string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date Scenes Created From"`
-	DatedCreatedTo   string   `json:"datedCreatedTo,omitempty" jsonschema:"Date Scenes Released Until"`
-	DateUpdatedFrom  string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date Scenes Modified From"`
-	DateUpdatedTo    string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date Scenes Modified Until"`
-}
-
-// ListOutput is shared by all list-style tools.
-type ListOutput struct {
-	Total   int              `json:"total"`
-	Offset  int              `json:"offset"`
-	Limit   int              `json:"limit"`
-	HasMore bool             `json:"has_more"`
-	Items   []map[string]any `json:"items"`
+	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Date Scene Released From"`
+	DateReleasedTo   string   `json:"dateReleasedTo,omitempty" jsonschema:"Date Scene Released Until"`
+	DateCreatedFrom  string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date Scene row Created From"`
+	DatedCreatedTo   string   `json:"datedCreatedTo,omitempty" jsonschema:"Date Scene row Created Until"`
+	DateUpdatedFrom  string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date Scene row Modified From"`
+	DateUpdatedTo    string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date Scene row Modified Until"`
 }
 
 // ---- Registration ----
@@ -68,8 +53,6 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 			"Use `fields` to limit output. Available fields: " + strings.Join(sceneProj.Names(), ", "),
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, // VERIFY field name
 	}, listScenesHandler(d))
-
-	// TODO: get_scene, list_actors, list_files (each with its own Projector)
 }
 
 // ---- Handler ----
@@ -98,36 +81,6 @@ func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListS
 		}
 		return nil, out, nil // SDK fills in text + structured content from out
 	}
-}
-
-func listSceneFilterHandler(d Deps) func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, api.ResponseGetFilters, error) {
-	return func(ctx context.Context, _ *sdk.CallToolRequest) (*sdk.CallToolResult, api.ResponseGetFilters, error) {
-
-		var out api.ResponseGetFilters
-		return nil, out, nil // SDK fills in text + structured content from out
-	}
-}
-
-// ---- Helpers ----
-
-func clampPaging(limit, offset *int) (int, int) {
-	l, o := defaultLimit, 0
-	if limit != nil {
-		l = *limit
-	}
-	if offset != nil {
-		o = *offset
-	}
-	if l < 1 {
-		l = defaultLimit
-	}
-	if l > maxLimit {
-		l = maxLimit
-	}
-	if o < 0 {
-		o = 0
-	}
-	return l, o
 }
 
 func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneList {

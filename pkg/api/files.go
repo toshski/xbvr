@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/araddon/dateparse"
 	restfulspec "github.com/emicklei/go-restful-openapi/v2"
 	"github.com/emicklei/go-restful/v3"
 	"github.com/markphelps/optional"
@@ -28,13 +29,20 @@ type RequestUnmatchFile struct {
 }
 
 type RequestFileList struct {
-	State       optional.String   `json:"state"`
-	CreatedDate []optional.String `json:"createdDate"`
-	Sort        optional.String   `json:"sort"`
-	Resolutions []optional.String `json:"resolutions"`
-	Framerates  []optional.String `json:"framerates"`
-	Bitrates    []optional.String `json:"bitrates"`
-	Filename    optional.String   `json:"filename"`
+	State            optional.String   `json:"state"`
+	CreatedDate      []optional.String `json:"createdDate"`
+	Sort             optional.String   `json:"sort"`
+	Resolutions      []optional.String `json:"resolutions"`
+	Framerates       []optional.String `json:"framerates"`
+	Bitrates         []optional.String `json:"bitrates"`
+	Filename         optional.String   `json:"filename"`
+	FilterSQL        optional.String   `json:"filterSql"`
+	DateReleasedFrom optional.String   `json:"dateReleasedFrom"`
+	DateReleasedTo   optional.String   `json:"dateTo"`
+	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
+	DateModifiedFrom optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }
 
 type FilesResource struct{}
@@ -83,19 +91,24 @@ func (i FilesResource) getFile(req *restful.Request, resp *restful.Response) {
 }
 
 func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	var r RequestFileList
 	err := req.ReadEntity(&r)
 	if err != nil {
 		log.Error(err)
 		return
 	}
+	resp.WriteHeaderAndEntity(http.StatusOK, ListFiles(r))
+}
+func ListFiles(r RequestFileList) []models.File {
+	db, _ := models.GetDB()
+	defer db.Close()
 
 	var files []models.File
 	tx := db.Model(&files)
 
+	if r.FilterSQL.Present() {
+		tx = tx.Where(r.FilterSQL.OrElse(""))
+	}
 	// State
 	switch r.State.OrElse("") {
 	case "matched":
@@ -212,9 +225,34 @@ func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
 		tx = tx.Order("video_avg_frame_rate_val desc")
 	}
 
+	if r.DateCreatedFrom.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateCreatedFrom.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("created_at >= ?", dateParsed)
+		}
+	}
+	if r.DatedCreatedTo.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DatedCreatedTo.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("created_at <= ?", dateParsed)
+		}
+	}
+	if r.DateModifiedFrom.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateModifiedFrom.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("updated_at >= ?", dateParsed)
+		}
+	}
+	if r.DateUpdatedTo.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateUpdatedTo.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("updated_at <= ?", dateParsed)
+		}
+	}
+
 	tx.Find(&files)
 
-	resp.WriteHeaderAndEntity(http.StatusOK, files)
+	return files
 }
 
 func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
