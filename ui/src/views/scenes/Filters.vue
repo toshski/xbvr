@@ -35,7 +35,7 @@
 
     <div class="is-divider" data-content="Sorting / Status / Release"></div>
       <b-field  :label="$t('Filter title')" label-position="on-border" >
-        <b-input v-model="titleFilter" placeholder="Title or Stash Id" @input="debouncedSearch" custom-class="field-extra"/>
+        <b-input v-model="titleFilter" placeholder="Title/Stash Id/Scene Id/Internal Id" @input="debouncedSearch" custom-class="field-extra"/>
       </b-field>
 
     <b-field :label="$t('Sort by')" label-position="on-border" :addons="true" class="field-extra">

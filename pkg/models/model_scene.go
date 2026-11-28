@@ -779,11 +779,16 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 
 	if r.TitleFilter.OrElse("") != "" {
 		filter := r.TitleFilter.OrElse("")
-		if strings.Count(filter, "-") == 4 {
-			filter = strings.ReplaceAll(strings.ToLower(filter), "https://stashdb.org/scenes/", "")
+		filter = strings.ReplaceAll(strings.ToLower(filter), "https://stashdb.org/scenes/", "")
+		if strings.Count(filter, "-") == 4 && len(filter) == 36 {
 			tx = tx.Where("(select count(*) from external_reference_links erl_af where erl_af.internal_db_id = scenes.id and erl_af.internal_table ='scenes' and erl_af.external_source = 'stashdb scene' and erl_af.external_id = ?) > 0", filter)
 		} else {
-			tx = tx.Where("title like ?", "%"+filter+"%")
+			id, err := strconv.Atoi(filter)
+			if err == nil {
+				tx = tx.Where("id = ?", id)
+			} else {
+				tx = tx.Where("title like ? or scene_id = ?", "%"+filter+"%", filter)
+			}
 		}
 
 	}
