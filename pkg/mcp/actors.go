@@ -2,13 +2,17 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
 	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/xbapps/xbvr/pkg/common"
 	"github.com/xbapps/xbvr/pkg/models"
 )
+
+var log = &common.Log
 
 // ActorLister is the seam to the existing actor query code.
 type ActorLister func(ctx context.Context, req models.RequestActorList) (total int, actors []models.Actor, err error)
@@ -65,6 +69,8 @@ func registerActorTools(s *sdk.Server, d Deps) {
 
 func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListActorInput) (*sdk.CallToolResult, ListOutput, error) {
 	return func(ctx context.Context, _ *sdk.CallToolRequest, in ListActorInput) (*sdk.CallToolResult, ListOutput, error) {
+		ca, _ := ctx.Value(ctxKey{}).(CalledAddr)
+
 		// Validate fields first so a bad request never reaches the database.
 		fields, err := actorProj.Resolve(in.Fields)
 		if err != nil {
@@ -75,17 +81,22 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 		limit := defaultLimit
 		offset := 0
 
-		total, files, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
+		total, actors, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
 		if err != nil {
 			return nil, ListOutput{}, fmt.Errorf("list actor: %w", err)
+		}
+		for idx, actor := range actors {
+			str := fmt.Sprintf(`{"dlState":"Any","lists":[],"cast":[],"sites":[],"tags":[],"attributes":[],"actorFilter":"%v","jumpTo":"","min_age":18,"max_age":100,"min_height":120,"max_height":220,"min_weight":25,"max_weight":150,"min_count":0,"max_count":150,"min_avail":0,"max_avail":150,"min_rating":0,"max_rating":5,"min_scene_rating":0,"max_scene_rating":5,"sort":"name_asc","cuepoint":[],"isAccessible":null,"isAvailable":null,"isWatched":null,"limit":null,"offset":null,"releaseMonth":null,"volume":0}`, actor.ID)
+			addr := base64.StdEncoding.EncodeToString([]byte(str))
+			actors[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/actors?q=%s`, ca.Host, addr)
 		}
 
 		out := ListOutput{
 			Total:   total,
 			Offset:  offset,
 			Limit:   limit,
-			HasMore: offset+len(files) < total,
-			Items:   actorProj.ProjectAll(files, fields),
+			HasMore: offset+len(actors) < total,
+			Items:   actorProj.ProjectAll(actors, fields),
 		}
 		return nil, out, nil // SDK fills in text + structured content from out
 	}

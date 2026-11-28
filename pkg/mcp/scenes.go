@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -59,6 +60,7 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 
 func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListScenesInput) (*sdk.CallToolResult, ListOutput, error) {
 	return func(ctx context.Context, _ *sdk.CallToolRequest, in ListScenesInput) (*sdk.CallToolResult, ListOutput, error) {
+		ca, _ := ctx.Value(ctxKey{}).(CalledAddr)
 		// Validate fields first so a bad request never reaches the database.
 		fields, err := sceneProj.Resolve(in.Fields)
 		if err != nil {
@@ -70,6 +72,11 @@ func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListS
 		total, scenes, err := d.ListScenes(ctx, toSceneRequest(in, limit, offset))
 		if err != nil {
 			return nil, ListOutput{}, fmt.Errorf("list scenes: %w", err)
+		}
+		for idx, scene := range scenes {
+			str := fmt.Sprintf(`{"dlState":"any","lists":[],"isAvailable":null,"isAccessible":null,"isHidden":false,"isWatched":null,"titleFilter":"%v","releaseMonth":"","cast":[],"sites":[],"tags":[],"cuepoint":[],"attributes":[],"volume":0,"sort":"release_desc"}`, scene.ID)
+			addr := base64.StdEncoding.EncodeToString([]byte(str))
+			scenes[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/?q=%s`, ca.Host, addr)
 		}
 
 		out := ListOutput{

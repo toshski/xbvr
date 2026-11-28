@@ -114,6 +114,7 @@ type Scene struct {
 
 	Description string  `gorm:"-" json:"description" xbvrbackup:"-"`
 	Score       float64 `gorm:"-" json:"_score" xbvrbackup:"-"`
+	XBVRUrl     string  `gorm:"-" json:"xbvr_url" xbvrbackup:"-"`
 
 	AlternateSource []ExternalReferenceLink `json:"alternate_source" xbvrbackup:"-"`
 }

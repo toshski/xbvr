@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/url"
 
@@ -55,11 +57,10 @@ func Handler(d Deps, allowedOrigins []string) http.Handler {
 	h := sdk.NewStreamableHTTPHandler(
 		func(*http.Request) *sdk.Server { return srv },
 		&sdk.StreamableHTTPOptions{
-			Stateless: true, // VERIFY option name
-			// JSONResponse: true, // VERIFY: plain JSON instead of SSE; safer with wwwlog debug wrapper
+			Stateless: true,
 		},
 	)
-	return originGuard(allowedOrigins, h)
+	return originGuard(allowedOrigins, withCalledAddr(h))
 }
 
 // originGuard rejects cross-origin browser requests (DNS-rebinding protection).
@@ -79,6 +80,22 @@ func originGuard(allowed []string, next http.Handler) http.Handler {
 			}
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+type ctxKey struct{}
+type CalledAddr struct {
+	Host      string // as sent by the client (r.Host), may include port
+	LocalAddr string // the actual listener address that accepted the connection
+}
+
+func withCalledAddr(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ca := CalledAddr{Host: r.Host}
+		if la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+			ca.LocalAddr = la.String()
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, ca)))
 	})
 }
 

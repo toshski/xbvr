@@ -53,6 +53,7 @@ type Actor struct {
 
 	SceneRatingAverage string `json:"scene_rating_average" gorm:"-" `
 	AkaGroups          []Aka  `gorm:"many2many:actor_akas;" json:"aka_groups" xbvrbackup:"-"`
+	XBVRUrl            string `gorm:"-" json:"xbvr_url" xbvrbackup:"-"`
 }
 
 type RequestActorList struct {
@@ -532,7 +533,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	(select AVG(s.star_rating) scene_avg from scene_cast sc join scenes s on s.id=sc.scene_id where sc.actor_id =actors.id and s.star_rating > 0 and is_hidden=0) as scene_rating_average	
 	`)
 
-	tx.Debug().Limit(limit).
+	tx.Limit(limit).
 		Offset(offset).
 		Find(&out.Actors)
 
