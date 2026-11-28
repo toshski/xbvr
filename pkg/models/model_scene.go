@@ -656,21 +656,28 @@ func SceneUpdateScriptData(db *gorm.DB, ext ScrapedScene) {
 }
 
 type RequestSceneList struct {
-	DlState      optional.String   `json:"dlState"`
-	Limit        optional.Int      `json:"limit"`
-	Offset       optional.Int      `json:"offset"`
-	IsAvailable  optional.Bool     `json:"isAvailable"`
-	IsAccessible optional.Bool     `json:"isAccessible"`
-	IsWatched    optional.Bool     `json:"isWatched"`
-	Lists        []optional.String `json:"lists"`
-	Sites        []optional.String `json:"sites"`
-	Tags         []optional.String `json:"tags"`
-	Cast         []optional.String `json:"cast"`
-	Cuepoint     []optional.String `json:"cuepoint"`
-	Attributes   []optional.String `json:"attributes"`
-	Volume       optional.Int      `json:"volume"`
-	Released     optional.String   `json:"releaseMonth"`
-	Sort         optional.String   `json:"sort"`
+	DlState          optional.String   `json:"dlState"`
+	Limit            optional.Int      `json:"limit"`
+	Offset           optional.Int      `json:"offset"`
+	IsAvailable      optional.Bool     `json:"isAvailable"`
+	IsAccessible     optional.Bool     `json:"isAccessible"`
+	IsWatched        optional.Bool     `json:"isWatched"`
+	Lists            []optional.String `json:"lists"`
+	Sites            []optional.String `json:"sites"`
+	Tags             []optional.String `json:"tags"`
+	Cast             []optional.String `json:"cast"`
+	Cuepoint         []optional.String `json:"cuepoint"`
+	Attributes       []optional.String `json:"attributes"`
+	Volume           optional.Int      `json:"volume"`
+	Released         optional.String   `json:"releaseMonth"`
+	Sort             optional.String   `json:"sort"`
+	FilterSQL        optional.String   `json:"filterSql"`
+	DateReleasedFrom optional.String   `json:"dateReleasedFrom"`
+	DateReleasedTo   optional.String   `json:"dateTo"`
+	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
+	DateModifiedFrom optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }
 
 type ResponseSceneList struct {
@@ -771,6 +778,10 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 	config := getConfig(db)
 
 	tx := db.Model(&Scene{})
+
+	if r.FilterSQL.Present() {
+		tx = tx.Where(r.FilterSQL.OrElse(""))
+	}
 
 	if r.IsWatched.Present() {
 		tx = tx.Where("is_watched = ?", r.IsWatched.OrElse(true))
@@ -1137,6 +1148,43 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 
 	if r.Released.Present() {
 		tx = tx.Where("release_date_text LIKE ?", r.Released.OrElse("")+"%")
+	}
+
+	if r.DateReleasedFrom.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateReleasedFrom.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("release_date >= ?", dateParsed)
+		}
+	}
+	if r.DateReleasedTo.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateReleasedTo.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("release_date <= ?", dateParsed)
+		}
+	}
+	if r.DateCreatedFrom.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateCreatedFrom.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("created_at >= ?", dateParsed)
+		}
+	}
+	if r.DatedCreatedTo.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DatedCreatedTo.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("created_at <= ?", dateParsed)
+		}
+	}
+	if r.DateModifiedFrom.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateModifiedFrom.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("updated_at >= ?", dateParsed)
+		}
+	}
+	if r.DateUpdatedTo.Present() {
+		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateUpdatedTo.OrElse(""), ",", "", -1))
+		if err == nil {
+			tx = tx.Where("updated_at <= ?", dateParsed)
+		}
 	}
 
 	switch r.Sort.OrElse("") {

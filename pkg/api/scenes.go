@@ -244,8 +244,11 @@ func (i SceneResource) deleteScene(req *restful.Request, resp *restful.Response)
 	db.Delete(&scene)
 	resp.WriteHeaderAndEntity(http.StatusOK, scene)
 }
-
 func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) {
+	resp.WriteHeaderAndEntity(http.StatusOK, GetFilters(req.QueryParameter("is_available"), req.QueryParameter("is_accessible")))
+
+}
+func GetFilters(is_available string, is_accessible string) ResponseGetFilters {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -257,15 +260,15 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		Preload("Tags").
 		Preload("Files")
 
-	if req.QueryParameter("is_available") != "" {
-		q_is_available, err := strconv.ParseBool(req.QueryParameter("is_available"))
+	if is_available != "" {
+		q_is_available, err := strconv.ParseBool(is_available)
 		if err == nil {
 			tx = tx.Where("is_available = ?", q_is_available)
 		}
 	}
 
-	if req.QueryParameter("is_accessible") != "" {
-		q_is_accessible, err := strconv.ParseBool(req.QueryParameter("is_accessible"))
+	if is_accessible != "" {
+		q_is_accessible, err := strconv.ParseBool(is_accessible)
 		if err == nil {
 			tx = tx.Where("is_accessible = ?", q_is_accessible)
 		}
@@ -450,7 +453,7 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		outCuepoints = append(outCuepoints, r.Result)
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetFilters{
+	return ResponseGetFilters{
 		Tags:          outTags,
 		Cast:          outCast,
 		Sites:         outSites,
@@ -458,7 +461,7 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		Volumes:       outVolumes,
 		Attributes:    outAttributes,
 		Cuepoints:     outCuepoints,
-	})
+	}
 }
 
 func (i SceneResource) getScene(req *restful.Request, resp *restful.Response) {

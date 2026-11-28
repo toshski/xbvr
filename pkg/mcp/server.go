@@ -1,0 +1,64 @@
+package mcp
+
+import (
+	"net/http"
+	"net/url"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const serverVersion = "0.1.0" // TODO: wire to common.CurrentVersion
+
+// Deps is the seam between the MCP layer and the rest of xbvr.
+// A nil field means the corresponding tool is not registered.
+type Deps struct {
+	ListScenes SceneLister
+	GetFilters FiltersLister
+}
+
+// New builds the MCP server and registers every tool whose dependency is set.
+func New(d Deps) *sdk.Server {
+	s := sdk.NewServer(
+		&sdk.Implementation{Name: "xbvr", Version: serverVersion},
+		&sdk.ServerOptions{
+			Instructions: "Query an XBVR library: list and search scenes by site, tags, cast, watched state and release month. Use the `fields` argument to limit output.",
+		},
+	)
+	registerSceneTools(s, d)
+	registerFilterTools(s, d)
+	return s
+}
+
+// Handler returns an http.Handler to mount at /mcp.
+// Authentication is applied by the caller; this adds Origin checking.
+func Handler(d Deps, allowedOrigins []string) http.Handler {
+	srv := New(d)
+	h := sdk.NewStreamableHTTPHandler(
+		func(*http.Request) *sdk.Server { return srv },
+		&sdk.StreamableHTTPOptions{
+			Stateless: true, // VERIFY option name
+			// JSONResponse: true, // VERIFY: plain JSON instead of SSE; safer with wwwlog debug wrapper
+		},
+	)
+	return originGuard(allowedOrigins, h)
+}
+
+// originGuard rejects cross-origin browser requests (DNS-rebinding protection).
+// Non-browser MCP clients send no Origin header and pass straight through.
+func originGuard(allowed []string, next http.Handler) http.Handler {
+	ok := make(map[string]struct{}, len(allowed))
+	for _, a := range allowed {
+		ok[a] = struct{}{}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if o := r.Header.Get("Origin"); o != "" {
+			u, err := url.Parse(o)
+			_, listed := ok[o]
+			if err != nil || (u.Host != r.Host && !listed) {
+				http.Error(w, "forbidden origin", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
