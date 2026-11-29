@@ -88,6 +88,10 @@ func (i ActorResource) WebService() *restful.WebService {
 }
 
 func (i ActorResource) getFilters(req *restful.Request, resp *restful.Response) {
+
+	resp.WriteHeaderAndEntity(http.StatusOK, GetActorFilters())
+}
+func GetActorFilters() ResponseGetActorFilters {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -205,11 +209,11 @@ func (i ActorResource) getFilters(req *restful.Request, resp *restful.Response) 
 		outAttributes = append(outAttributes, "Gender "+r.Result)
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetActorFilters{
+	return ResponseGetActorFilters{
 		Attributes: outAttributes,
 		Cast:       outCast,
 		Sites:      outSites,
-	})
+	}
 }
 
 func (i ActorResource) getActor(req *restful.Request, resp *restful.Response) {
@@ -272,6 +276,7 @@ func (i ActorResource) rateActor(req *restful.Request, resp *restful.Response) {
 type RequestToggleActorList struct {
 	ActorID uint   `json:"actor_id"`
 	List    string `json:"list"`
+	Value   *bool  `json:"value,omitempty"`
 }
 type RequestSetActorImage struct {
 	ActorID uint   `json:"actor_id"`
@@ -326,6 +331,9 @@ func (i ActorResource) toggleList(req *restful.Request, resp *restful.Response) 
 		log.Error(err)
 		return
 	}
+	ToggleActorList(r)
+}
+func ToggleActorList(r RequestToggleActorList) {
 
 	if r.ActorID == 0 && r.List == "" {
 		return
@@ -335,7 +343,7 @@ func (i ActorResource) toggleList(req *restful.Request, resp *restful.Response) 
 	defer db.Close()
 
 	var actor models.Actor
-	err = actor.GetIfExistByPK(r.ActorID)
+	err := actor.GetIfExistByPK(r.ActorID)
 	if err != nil {
 		log.Error(err)
 		return
@@ -343,7 +351,11 @@ func (i ActorResource) toggleList(req *restful.Request, resp *restful.Response) 
 
 	switch r.List {
 	case "watchlist":
-		actor.Watchlist = !actor.Watchlist
+		if r.Value != nil {
+			actor.Watchlist = *r.Value
+		} else {
+			actor.Watchlist = !actor.Watchlist
+		}
 	case "favourite":
 		actor.Favourite = !actor.Favourite
 		// case "needs_update":

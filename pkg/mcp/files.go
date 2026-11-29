@@ -10,9 +10,31 @@ import (
 	"github.com/xbapps/xbvr/pkg/models"
 )
 
+// ---- Registration ----
+
+func registerFileTools(s *sdk.Server, d Deps) {
+
+	if d.ListFiles != nil {
+		addTool(s, d, &sdk.Tool{
+			Name: "list_files",
+			Description: "List or search files in the XBVR library with optional filters and paging. " +
+				"Use `fields` to limit output. Available fields: " + strings.Join(fileProj.Names(), ", "),
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, listFilesHandler(d))
+	}
+
+	if d.MatchFile != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "match_file",
+			Description: "Matches a file record to a scene, returns api http status",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false}, // important to flag tools that update
+		}, matchFileHandler(d))
+	}
+
+}
+
 // FileLister is the seam to the existing files query code.
 type FileLister func(ctx context.Context, req api.RequestFileList) (total int, files []models.File, err error)
-
 type ListFileInput struct {
 	Fields          []string `json:"fields,omitempty" jsonschema:"Fields to return per file. Defaults to a small set. id is always included."`
 	State           string   `json:"state,omitempty" jsonschema:"matched or unmatched with a scene"`
@@ -29,22 +51,7 @@ type ListFileInput struct {
 	DateUpdatedTo   string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date File db row Modified Until"`
 }
 
-// ---- Registration ----
-
-func registerFileTools(s *sdk.Server, d Deps) {
-	if d.ListFiles == nil {
-		return
-	}
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "list_files",
-		Description: "List or search files in the XBVR library with optional filters and paging. " +
-			"Use `fields` to limit output. Available fields: " + strings.Join(fileProj.Names(), ", "),
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
-	}, listFilesHandler(d))
-
-}
-
-// ---- Handler ----
+// ---- Handlers ----
 
 func listFilesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListFileInput) (*sdk.CallToolResult, ListOutput, error) {
 	return func(ctx context.Context, _ *sdk.CallToolRequest, in ListFileInput) (*sdk.CallToolResult, ListOutput, error) {
@@ -93,4 +100,20 @@ func toFileRequest(in ListFileInput, limit, offset int) api.RequestFileList {
 	}
 
 	return r
+}
+
+type FileMatcher func(ctx context.Context, req api.RequestMatchFile) (total int, ret int, err error)
+type MatchFileInput struct {
+	FileId  uint   `json:"file_id" jsonschema:"Internal database Id for the file to be match, while unlikely, the file can be match to another scene already."`
+	SceneId string `json:"scene_id" jsonschema:"The scene_id for the scene to match the file to, not to be confused with the scenes internal database id"`
+}
+
+func matchFileHandler(d Deps) func(context.Context, *sdk.CallToolRequest, MatchFileInput) (*sdk.CallToolResult, int, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in MatchFileInput) (*sdk.CallToolResult, int, error) {
+		var apiparam api.RequestMatchFile
+		apiparam.FileID = in.FileId
+		apiparam.SceneID = in.SceneId
+
+		return nil, api.MatchFile(apiparam), nil
+	}
 }

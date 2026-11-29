@@ -80,6 +80,10 @@ type RequestSaveOptionsAdvanced struct {
 	UseAltSrcInScriptFilters     bool      `json:"useAltSrcInScriptFilters"`
 	AutoLimitScraping            bool      `json:"autoLimitScraping"`
 	IgnoreReleasedBefore         time.Time `json:"ignoreReleasedBefore"`
+	McpEnabledStatus             bool      `json:"mcpEnabledStatus"`
+	McpReadOnly                  bool      `json:"mcpReadOnly"`
+	McpDisabledTools             string    `json:"mcpDisabledTools"`
+	McpUpdateTools               string    `json:"mcpUpdateTools"`
 }
 
 type RequestSaveOptionsFunscripts struct {
@@ -553,6 +557,9 @@ func (i ConfigResource) saveOptionsAdvanced(req *restful.Request, resp *restful.
 	config.Config.Advanced.UseAltSrcInScriptFilters = r.UseAltSrcInScriptFilters
 	config.Config.Advanced.AutoLimitScraping = r.AutoLimitScraping
 	config.Config.Advanced.IgnoreReleasedBefore = r.IgnoreReleasedBefore
+	config.Config.Advanced.McpEnabledStatus = r.McpEnabledStatus
+	config.Config.Advanced.McpReadOnly = r.McpReadOnly
+	config.Config.Advanced.McpDisabledTools = r.McpDisabledTools
 	config.SaveConfig()
 
 	resp.WriteHeaderAndEntity(http.StatusOK, r)

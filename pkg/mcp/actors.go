@@ -8,11 +8,40 @@ import (
 
 	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/common"
 	"github.com/xbapps/xbvr/pkg/models"
 )
 
 var log = &common.Log
+
+// ---- Registration ----
+
+func registerActorTools(s *sdk.Server, d Deps) {
+	if d.ListActors != nil {
+		addTool(s, d, &sdk.Tool{
+			Name: "list_actors",
+			Description: "List or search actors in the XBVR library with optional filters and paging. " +
+				"Use `fields` to limit output. Available fields: " + strings.Join(actorProj.Names(), ", "),
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, listActorHandler(d))
+	}
+	if d.GetActorFilters != nil {
+		addTool(s, d, &sdk.Tool{
+			Name: "get_actor_filters",
+			Description: "Gets the list of cast, site and attributes to search actors. " +
+				"Values can be passed to the matching list_actors arguments.",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, getActorFiltersHandler(d))
+	}
+	if d.SetActorFlags != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "set_actor_flag",
+			Description: "sets an actors watchlist or favourite flag ",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, setActorFlagHandler(d))
+	}
+}
 
 // ActorLister is the seam to the existing actor query code.
 type ActorLister func(ctx context.Context, req models.RequestActorList) (total int, actors []models.Actor, err error)
@@ -48,21 +77,6 @@ type ListActorInput struct {
 	DatedCreatedTo  string   `json:"datedCreatedTo,omitempty" jsonschema:"Date File db row Created Until"`
 	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date File db row Modified From"`
 	DateUpdatedTo   string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date File db row Modified Until"`
-}
-
-// ---- Registration ----
-
-func registerActorTools(s *sdk.Server, d Deps) {
-	if d.ListActors == nil {
-		return
-	}
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "list_actors",
-		Description: "List or search actors in the XBVR library with optional filters and paging. " +
-			"Use `fields` to limit output. Available fields: " + strings.Join(actorProj.Names(), ", "),
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
-	}, listActorHandler(d))
-
 }
 
 // ---- Handler ----
@@ -135,4 +149,54 @@ func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorLis
 	}
 
 	return r
+}
+
+// get actor filters
+type ActorFilterData struct {
+	Cast       []string `json:"cast"`
+	Sites      []string `json:"sites"`
+	Attributes []string `json:"attributes"`
+}
+
+type ActorFiltersLister func(ctx context.Context) (ActorFilterData, error)
+type ActorFilterOutput struct {
+	Cast       []string `json:"cast"`
+	Sites      []string `json:"sites"`
+	Attributes []string `json:"attributes"`
+}
+
+func getActorFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, ActorFilterOutput, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, ActorFilterOutput, error) {
+		f, err := d.GetActorFilters(ctx)
+		if err != nil {
+			return nil, ActorFilterOutput{}, fmt.Errorf("get actor filters: %w", err)
+		}
+
+		return nil, ActorFilterOutput{
+			Cast:       nonNil(f.Cast),
+			Sites:      nonNil(f.Sites),
+			Attributes: nonNil(f.Attributes),
+		}, nil
+	}
+}
+
+// get scene filters
+type ActorFlagInput struct {
+	ActorID uint   `json:"actor_id"`
+	Field   string `json:"field"`
+	Value   *bool  `json:"value"`
+}
+
+type ActorFlagSetter func(ctx context.Context, req api.RequestToggleActorList) (err error)
+
+func setActorFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ActorFlagInput) (*sdk.CallToolResult, bool, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in ActorFlagInput) (*sdk.CallToolResult, bool, error) {
+		var r api.RequestToggleActorList
+		r.ActorID = in.ActorID
+		r.List = in.Field
+		r.Value = in.Value
+		d.SetActorFlags(ctx, r)
+
+		return nil, true, nil
+	}
 }

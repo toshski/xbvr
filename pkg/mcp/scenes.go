@@ -11,11 +11,29 @@ import (
 	"github.com/xbapps/xbvr/pkg/models"
 )
 
-// SceneLister is the seam to the existing scene query code.
+// ---- Registration ----
+
+func registerSceneTools(s *sdk.Server, d Deps) {
+	if d.ListScenes != nil {
+		addTool(s, d, &sdk.Tool{
+			Name: "list_scenes",
+			Description: "List or search scenes in the XBVR library with optional filters and paging. " +
+				"Use `fields` to limit output. Available fields: " + strings.Join(sceneProj.Names(), ", "),
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, listScenesHandler(d))
+	}
+
+	if d.GetSceneFilters != nil {
+		addTool(s, d, &sdk.Tool{
+			Name: "get_scene_filters",
+			Description: "Gets the list of cast, tag, site, release_month, and attributes to search scenes. " +
+				"Values can be passed to the matching list_scenes arguments (volumes give the volume id).",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, getSceneFiltersHandler(d))
+	}
+}
+
 type SceneLister func(ctx context.Context, req models.RequestSceneList) (total int, scenes []models.Scene, err error)
-
-// ---- Tool input / output ----
-
 type ListScenesInput struct {
 	Limit            *int     `json:"limit,omitempty" jsonschema:"Max scenes to return (default 99999, max 99999)"`
 	Offset           *int     `json:"offset,omitempty" jsonschema:"Number of scenes to skip, for paging"`
@@ -41,22 +59,6 @@ type ListScenesInput struct {
 	DateUpdatedFrom  string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date Scene row Modified From"`
 	DateUpdatedTo    string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date Scene row Modified Until"`
 }
-
-// ---- Registration ----
-
-func registerSceneTools(s *sdk.Server, d Deps) {
-	if d.ListScenes == nil {
-		return
-	}
-	sdk.AddTool(s, &sdk.Tool{
-		Name: "list_scenes",
-		Description: "List or search scenes in the XBVR library with optional filters and paging. " +
-			"Use `fields` to limit output. Available fields: " + strings.Join(sceneProj.Names(), ", "),
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
-	}, listScenesHandler(d))
-}
-
-// ---- Handler ----
 
 func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListScenesInput) (*sdk.CallToolResult, ListOutput, error) {
 	return func(ctx context.Context, _ *sdk.CallToolRequest, in ListScenesInput) (*sdk.CallToolResult, ListOutput, error) {
@@ -118,4 +120,60 @@ func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneLi
 		r.Volume = optional.NewInt(*in.Volume)
 	}
 	return r
+}
+
+// get scene filters
+type FilterData struct {
+	Cast          []string
+	Tags          []string
+	Sites         []string
+	ReleaseMonths []string
+	Volumes       []models.Volume
+	Attributes    []string
+	Cuepoints     []string
+}
+
+type SceneFiltersLister func(ctx context.Context) (FilterData, error)
+type SceneFilterOutput struct {
+	Cast          []string         `json:"cast"`
+	Tags          []string         `json:"tags"`
+	Sites         []string         `json:"sites"`
+	ReleaseMonths []string         `json:"release_month"`
+	Volumes       []map[string]any `json:"volumes"`
+	Attributes    []string         `json:"attributes"`
+	Cuepoints     []string         `json:"cuepoints"`
+}
+
+// No parameters: struct{} should reflect to an empty object schema (VERIFY in tools/list).
+func getSceneFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, SceneFilterOutput, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, SceneFilterOutput, error) {
+		f, err := d.GetSceneFilters(ctx)
+		if err != nil {
+			return nil, SceneFilterOutput{}, fmt.Errorf("get filters: %w", err)
+		}
+
+		volFields, err := volumeProj.Resolve(nil) // defaults
+		if err != nil {
+			return nil, SceneFilterOutput{}, err
+		}
+
+		return nil, SceneFilterOutput{
+			Cast:          nonNil(f.Cast),
+			Tags:          nonNil(f.Tags),
+			Sites:         nonNil(f.Sites),
+			ReleaseMonths: nonNil(f.ReleaseMonths),
+			Volumes:       volumeProj.ProjectAll(f.Volumes, volFields),
+			Attributes:    nonNil(f.Attributes),
+			Cuepoints:     nonNil(f.Cuepoints),
+		}, nil
+	}
+}
+
+// nonNil makes nil slices marshal as [] instead of null, which would fail
+// output-schema validation (the schema says "array").
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

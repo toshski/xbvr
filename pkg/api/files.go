@@ -254,24 +254,26 @@ func ListFiles(r RequestFileList) []models.File {
 
 	return files
 }
-
 func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	var r RequestMatchFile
 	err := req.ReadEntity(&r)
 	if err != nil {
 		log.Error(err)
 		return
 	}
+	retCode := MatchFile(r)
+	resp.WriteHeaderAndEntity(retCode, nil)
+}
+func MatchFile(r RequestMatchFile) int {
+	db, _ := models.GetDB()
+	defer db.Close()
 
 	// Assign Scene to File
 	var scene models.Scene
-	err = scene.GetIfExist(r.SceneID)
+	err := scene.GetIfExist(r.SceneID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
 	}
 
 	var f models.File
@@ -286,7 +288,7 @@ func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
 	err = json.Unmarshal([]byte(scene.FilenamesArr), &pfTxt)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusOK
 	}
 
 	pfTxt = append(pfTxt, f.Filename)
@@ -299,8 +301,7 @@ func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
 
 	// Finally, update scene available/accessible status
 	scene.UpdateStatus()
-
-	resp.WriteHeaderAndEntity(http.StatusOK, nil)
+	return http.StatusOK
 }
 
 func (i FilesResource) unmatchFile(req *restful.Request, resp *restful.Response) {

@@ -5,9 +5,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/xbapps/xbvr/pkg/config"
 )
 
 const serverVersion = "0.1.0" // TODO: wire to common.CurrentVersion
@@ -29,14 +31,44 @@ type ListOutput struct {
 // Deps is the seam between the MCP layer and the rest of xbvr.
 // A nil field means the corresponding tool is not registered.
 type Deps struct {
-	ListScenes SceneLister
-	GetFilters FiltersLister
-	ListFiles  FileLister
-	ListActors ActorLister
+	ListScenes      SceneLister
+	GetSceneFilters SceneFiltersLister
+	ListActors      ActorLister
+	GetActorFilters ActorFiltersLister
+	SetActorFlags   ActorFlagSetter
+	ListFiles       FileLister
+	MatchFile       FileMatcher
+	Allow           func(tool string, readOnly bool) error
+}
+
+func addTool[In, Out any](s *sdk.Server, d Deps, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	name := t.Name
+	ro := t.Annotations != nil && t.Annotations.ReadOnlyHint
+	disableToolList := config.Config.Advanced.McpUpdateTools
+	if !ro && !strings.Contains(disableToolList, name) {
+		if disableToolList == "" {
+			disableToolList = name
+		} else {
+			disableToolList = disableToolList + "," + name
+		}
+		config.Config.Advanced.McpUpdateTools = disableToolList
+		config.SaveConfig()
+	}
+
+	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
+		if d.Allow != nil {
+			if err := d.Allow(name, ro); err != nil {
+				var zero Out
+				return nil, zero, err // SDK turns this into an IsError result the model can read
+			}
+		}
+		return h(ctx, req, in)
+	})
 }
 
 // New builds the MCP server and registers every tool whose dependency is set.
 func New(d Deps) *sdk.Server {
+
 	s := sdk.NewServer(
 		&sdk.Implementation{Name: "xbvr", Version: serverVersion},
 		&sdk.ServerOptions{
@@ -44,23 +76,32 @@ func New(d Deps) *sdk.Server {
 		},
 	)
 	registerSceneTools(s, d)
-	registerFilterTools(s, d)
 	registerFileTools(s, d)
 	registerActorTools(s, d)
 	return s
 }
 
 // Handler returns an http.Handler to mount at /mcp.
-// Authentication is applied by the caller; this adds Origin checking.
-func Handler(d Deps, allowedOrigins []string) http.Handler {
+// enabled is evaluated on every request, so the switch can change at runtime.
+func Handler(d Deps, allowedOrigins []string, enabled func() bool) http.Handler {
 	srv := New(d)
 	h := sdk.NewStreamableHTTPHandler(
 		func(*http.Request) *sdk.Server { return srv },
-		&sdk.StreamableHTTPOptions{
-			Stateless: true,
-		},
+		&sdk.StreamableHTTPOptions{Stateless: true},
 	)
-	return originGuard(allowedOrigins, withCalledAddr(h))
+	return enabledGuard(enabled, originGuard(allowedOrigins, withCalledAddr(h)))
+}
+
+// enabledGuard short-circuits all requests while the MCP switch is off.
+func enabledGuard(enabled func() bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if enabled != nil && !enabled() {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, "MCP endpoint disabled, enable in XBVR Options/Advanced/MCP Server", http.StatusServiceUnavailable)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // originGuard rejects cross-origin browser requests (DNS-rebinding protection).
