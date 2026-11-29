@@ -186,20 +186,16 @@ type ActorFlagInput struct {
 	Field   string `json:"field"`
 	Value   *bool  `json:"value"`
 }
-type ActorFlagOuput struct {
-	done bool `json:"done"`
-}
-
 type ActorFlagSetter func(ctx context.Context, req api.RequestToggleActorList) (err error)
 
-func setActorFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ActorFlagInput) (*sdk.CallToolResult, ActorFlagOuput, error) {
-	return func(ctx context.Context, _ *sdk.CallToolRequest, in ActorFlagInput) (*sdk.CallToolResult, ActorFlagOuput, error) {
+func setActorFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ActorFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in ActorFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
 		var r api.RequestToggleActorList
 		r.ActorID = in.ActorID
 		r.List = in.Field
 		r.Value = in.Value
 		d.SetActorFlags(ctx, r)
 
-		return nil, ActorFlagOuput{done: true}, nil
+		return nil, GenericResponse{Done: true}, nil
 	}
 }

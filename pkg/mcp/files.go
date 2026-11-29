@@ -108,12 +108,12 @@ type MatchFileInput struct {
 	SceneId string `json:"scene_id" jsonschema:"The scene_id for the scene to match the file to, not to be confused with the scenes internal database id"`
 }
 
-func matchFileHandler(d Deps) func(context.Context, *sdk.CallToolRequest, MatchFileInput) (*sdk.CallToolResult, int, error) {
-	return func(ctx context.Context, _ *sdk.CallToolRequest, in MatchFileInput) (*sdk.CallToolResult, int, error) {
+func matchFileHandler(d Deps) func(context.Context, *sdk.CallToolRequest, MatchFileInput) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in MatchFileInput) (*sdk.CallToolResult, GenericResponse, error) {
 		var apiparam api.RequestMatchFile
 		apiparam.FileID = in.FileId
 		apiparam.SceneID = in.SceneId
 
-		return nil, api.MatchFile(apiparam), nil
+		return nil, GenericResponse{Returncode: api.MatchFile(apiparam)}, nil
 	}
 }

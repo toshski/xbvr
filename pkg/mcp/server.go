@@ -213,3 +213,8 @@ func optFloat64Default(f *float64, d float64) optional.Float64 {
 	}
 	return optional.NewFloat64(*f)
 }
+
+type GenericResponse struct {
+	Done       bool `json:"done"`
+	Returncode int  `json:"returncode"`
+}
