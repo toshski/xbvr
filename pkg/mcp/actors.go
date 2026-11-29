@@ -160,7 +160,6 @@ type ActorFilterData struct {
 
 type ActorFiltersLister func(ctx context.Context) (ActorFilterData, error)
 type ActorFilterOutput struct {
-	Cast       []string `json:"cast"`
 	Sites      []string `json:"sites"`
 	Attributes []string `json:"attributes"`
 }
@@ -173,7 +172,6 @@ func getActorFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, 
 		}
 
 		return nil, ActorFilterOutput{
-			Cast:       nonNil(f.Cast),
 			Sites:      nonNil(f.Sites),
 			Attributes: nonNil(f.Attributes),
 		}, nil

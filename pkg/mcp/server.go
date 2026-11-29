@@ -72,7 +72,7 @@ func New(d Deps) *sdk.Server {
 	s := sdk.NewServer(
 		&sdk.Implementation{Name: "xbvr", Version: serverVersion},
 		&sdk.ServerOptions{
-			Instructions: "Query an XBVR library: list and search scenes by site, tags, cast, watched state and release month. Use the `fields` argument to limit output.",
+			Instructions: "Query an XBVR library: Allows searching and some updating of Scenes, Actors and Files",
 		},
 	)
 	registerSceneTools(s, d)
@@ -215,6 +215,6 @@ func optFloat64Default(f *float64, d float64) optional.Float64 {
 }
 
 type GenericResponse struct {
-	Done       bool `json:"done"`
-	Returncode int  `json:"returncode"`
+	Done       bool `default:"true" json:"done"`
+	Returncode int  `default:"0" json:"returncode"`
 }
