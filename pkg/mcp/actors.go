@@ -38,7 +38,7 @@ func registerActorTools(s *sdk.Server, d Deps) {
 		addTool(s, d, &sdk.Tool{
 			Name:        "set_actor_flag",
 			Description: "sets an actors watchlist or favourite flag ",
-			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
 		}, setActorFlagHandler(d))
 	}
 }
