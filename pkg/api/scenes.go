@@ -24,6 +24,7 @@ import (
 type RequestToggleList struct {
 	SceneID string `json:"scene_id"`
 	List    string `json:"list"`
+	Value   *bool  `json:"value,omitempty"`
 }
 
 type RequestSceneCuepoint struct {
@@ -502,50 +503,65 @@ func (i SceneResource) toggleList(req *restful.Request, resp *restful.Response) 
 		log.Error(err)
 		return
 	}
+	ToggleSceneFlags(r)
+
+}
+func ToggleSceneFlags(r RequestToggleList) int {
 
 	if r.SceneID == "" && r.List == "" {
-		return
+		return http.StatusNotFound
 	}
 
 	db, _ := models.GetDB()
 	defer db.Close()
 
 	var scene models.Scene
-	err = scene.GetIfExist(r.SceneID)
+	err := scene.GetIfExist(r.SceneID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
+	}
+
+	// if adding or changing flags, also update the description for the set_scene_flag mcp tool
+	setFlag := func(field bool, newValue *bool) bool {
+		if newValue != nil {
+			field = *r.Value
+		} else {
+			field = !field
+		}
+		return field
 	}
 
 	if r.List == "watchlist" {
-		scene.Watchlist = !scene.Watchlist
+		scene.Watchlist = setFlag(scene.Watchlist, r.Value)
 	}
 
 	if r.List == "trailerlist" {
-		scene.Trailerlist = !scene.Trailerlist
+		scene.Trailerlist = setFlag(scene.Trailerlist, r.Value)
 	}
 
 	if r.List == "favourite" {
-		scene.Favourite = !scene.Favourite
+		scene.Favourite = setFlag(scene.Favourite, r.Value)
 	}
 
 	if r.List == "needs_update" {
-		scene.NeedsUpdate = !scene.NeedsUpdate
+		scene.NeedsUpdate = setFlag(scene.NeedsUpdate, r.Value)
 	}
 
 	if r.List == "watched" {
-		scene.IsWatched = !scene.IsWatched
+		scene.IsWatched = setFlag(scene.IsWatched, r.Value)
 	}
 
 	if r.List == "is_hidden" {
-		scene.IsHidden = !scene.IsHidden
+		scene.IsHidden = setFlag(scene.IsHidden, r.Value)
 	}
 
 	if r.List == "wishlist" && !scene.IsAvailable {
-		scene.Wishlist = !scene.Wishlist
+		scene.Wishlist = setFlag(scene.Wishlist, r.Value)
 	}
 
 	scene.Save()
+	return http.StatusOK
 }
 
 func (i SceneResource) getSearchFields(req *restful.Request, resp *restful.Response) {

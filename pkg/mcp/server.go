@@ -33,6 +33,7 @@ type ListOutput struct {
 type Deps struct {
 	ListScenes      SceneLister
 	GetSceneFilters SceneFiltersLister
+	SetSceneFlags   SceneFlagSetter
 	ListActors      ActorLister
 	GetActorFilters ActorFiltersLister
 	SetActorFlags   ActorFlagSetter

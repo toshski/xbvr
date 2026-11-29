@@ -170,6 +170,11 @@ func StartServer(version, commit, branch, date string) {
 			fs := api.GetFilters("", "")
 			return mcp.FilterData(fs), nil
 		},
+		SetSceneFlags: func(ctx context.Context, r api.RequestToggleList) (int, error) {
+			log.Infof("MCP set_scene_flag: %+v", r)
+			ret := api.ToggleSceneFlags(r)
+			return ret, nil
+		},
 		ListActors: func(ctx context.Context, r models.RequestActorList) (int, []models.Actor, error) {
 			log.Infof("MCP list_actors: %+v", r)
 			res := models.QueryActors(r, true)
@@ -180,15 +185,14 @@ func StartServer(version, commit, branch, date string) {
 			fa := api.GetActorFilters()
 			return mcp.ActorFilterData(fa), nil
 		},
-		SetActorFlags: func(ctx context.Context, r api.RequestToggleActorList) error {
-			log.Infof("MCP list_actors: %+v", r)
+		SetActorFlags: func(ctx context.Context, r api.RequestToggleActorList) (int, error) {
+			log.Infof("MCP set_actor_flag: %+v", r)
 
-			api.ToggleActorList(r)
-			return nil
+			ret := api.ToggleActorList(r)
+			return ret, nil
 		},
-
 		ListFiles: func(ctx context.Context, r api.RequestFileList) (int, []models.File, error) {
-			log.Infof("MCP list_scenes: %+v", r)
+			log.Infof("MCP list_files: %+v", r)
 			res := api.ListFiles(r)
 			return len(res), res, nil
 		},

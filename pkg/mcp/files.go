@@ -114,6 +114,6 @@ func matchFileHandler(d Deps) func(context.Context, *sdk.CallToolRequest, MatchF
 		apiparam.FileID = in.FileId
 		apiparam.SceneID = in.SceneId
 
-		return nil, GenericResponse{Returncode: api.MatchFile(apiparam)}, nil
+		return nil, GenericResponse{Returncode: api.MatchFile(apiparam), Done: true}, nil
 	}
 }

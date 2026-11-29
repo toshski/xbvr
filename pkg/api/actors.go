@@ -333,10 +333,10 @@ func (i ActorResource) toggleList(req *restful.Request, resp *restful.Response) 
 	}
 	ToggleActorList(r)
 }
-func ToggleActorList(r RequestToggleActorList) {
+func ToggleActorList(r RequestToggleActorList) int {
 
 	if r.ActorID == 0 && r.List == "" {
-		return
+		return http.StatusNotFound
 	}
 
 	db, _ := models.GetDB()
@@ -346,9 +346,10 @@ func ToggleActorList(r RequestToggleActorList) {
 	err := actor.GetIfExistByPK(r.ActorID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
 	}
 
+	// if adding or changing flags, also update the description for the set_actor_flag mcp tool
 	switch r.List {
 	case "watchlist":
 		if r.Value != nil {
@@ -357,13 +358,14 @@ func ToggleActorList(r RequestToggleActorList) {
 			actor.Watchlist = !actor.Watchlist
 		}
 	case "favourite":
-		actor.Favourite = !actor.Favourite
-		// case "needs_update":
-		// 	actor.NeedsUpdate = !actor.NeedsUpdate
-		// case "is_hidden":
-		// 	actor.IsHidden = !actor.IsHidden
+		if r.Value != nil {
+			actor.Favourite = *r.Value
+		} else {
+			actor.Favourite = !actor.Favourite
+		}
 	}
 	actor.Save()
+	return http.StatusOK
 }
 
 func (i ActorResource) editActor(req *restful.Request, resp *restful.Response) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/models"
 )
 
@@ -31,6 +32,14 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 		}, getSceneFiltersHandler(d))
 	}
+	if d.SetSceneFlags != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "set_scene_flag",
+			Description: "sets a scenes flags, flags supported are watchlist, favourite, trailerlist, needs_update, watched, is_hidden and wishlist ",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
+		}, setSceneFlagHandler(d))
+	}
+
 }
 
 type SceneLister func(ctx context.Context, req models.RequestSceneList) (total int, scenes []models.Scene, err error)
@@ -166,6 +175,26 @@ func getSceneFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, 
 			Attributes:    nonNil(f.Attributes),
 			Cuepoints:     nonNil(f.Cuepoints),
 		}, nil
+	}
+}
+
+// set actor flags
+type SceneFlagInput struct {
+	SceneID string `json:"scene_id" jsonschema:"Scene scene_id, note not the internal database id"`
+	Field   string `json:"field" jsonschema:"must be watchlist, favourite, trailerlist, needs_update, watched, is_hidden and wishlist"`
+	Value   *bool  `json:"value,omitempty" jsonschema:"if omitted the field value will be toggled between true and false"`
+}
+type SceneFlagSetter func(ctx context.Context, req api.RequestToggleList) (ret int, err error)
+
+func setSceneFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, SceneFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in SceneFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
+		var r api.RequestToggleList
+		r.SceneID = in.SceneID
+		r.List = in.Field
+		r.Value = in.Value
+		ret, _ := d.SetSceneFlags(ctx, r)
+
+		return nil, GenericResponse{Done: true, Returncode: ret}, nil
 	}
 }
 

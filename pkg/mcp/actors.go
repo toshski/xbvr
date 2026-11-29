@@ -153,9 +153,9 @@ func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorLis
 
 // get actor filters
 type ActorFilterData struct {
-	Cast       []string `json:"cast"`
-	Sites      []string `json:"sites"`
-	Attributes []string `json:"attributes"`
+	Cast       []string `json:"cast" jsonschema:"list of cast members name to select "`
+	Sites      []string `json:"sites" jsonschema:"a list of sites that actor select should have. prefix with a ! to list sites that they must not have a scene in or a & for sites they must be in. eg site1, site2, &site3, !site4 would include actors that must have a scene ion site3 and optionally on site1 and site2, but must not have a scene on sites4"`
+	Attributes []string `json:"attributes" jsonschema:"a list of attributes that actor select should have. same logic as sites with the ! and & prefix"`
 }
 
 type ActorFiltersLister func(ctx context.Context) (ActorFilterData, error)
@@ -178,13 +178,13 @@ func getActorFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, 
 	}
 }
 
-// get scene filters
+// set actor flags
 type ActorFlagInput struct {
-	ActorID uint   `json:"actor_id"`
-	Field   string `json:"field"`
-	Value   *bool  `json:"value"`
+	ActorID uint   `json:"actor_id" jsonschema:"the actors internal numeric database id"`
+	Field   string `json:"field" jsonschema:"must be watchlist, favourite, trailerlist, needs_update, watched, is_hidden and wishlist"`
+	Value   *bool  `json:"valueomitempty" jsonschema:"if omitted the field value will be toggled between true and false"`
 }
-type ActorFlagSetter func(ctx context.Context, req api.RequestToggleActorList) (err error)
+type ActorFlagSetter func(ctx context.Context, req api.RequestToggleActorList) (ret int, err error)
 
 func setActorFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ActorFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
 	return func(ctx context.Context, _ *sdk.CallToolRequest, in ActorFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
@@ -192,8 +192,8 @@ func setActorFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, Act
 		r.ActorID = in.ActorID
 		r.List = in.Field
 		r.Value = in.Value
-		d.SetActorFlags(ctx, r)
+		ret, _ := d.SetActorFlags(ctx, r)
 
-		return nil, GenericResponse{Done: true}, nil
+		return nil, GenericResponse{Done: true, Returncode: ret}, nil
 	}
 }
