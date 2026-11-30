@@ -26,9 +26,10 @@ var tagRefProj = NewProjector[models.Tag](WithDefaults[models.Tag]("id", "name")
 
 var sceneProj = NewProjector[models.Scene](
 	WithDefaults[models.Scene]("id", "title", "site", "release_date", "is_watched"),
+	WithDeny[models.Scene]("history", "alternate_source"),
 	WithRelation[models.Scene, models.Actor]("cast", castRefProj, func(s *models.Scene) []models.Actor { return s.Cast }),
 	WithRelation[models.Scene, models.Tag]("tags", tagRefProj, func(s *models.Scene) []models.Tag { return s.Tags }),
-	WithRelation[models.Scene, models.File]("files", fileProj, func(s *models.Scene) []models.File { return s.Files }),
+	WithRelation[models.Scene, models.File]("file", fileProj, func(s *models.Scene) []models.File { return s.Files }),
 	WithRelation[models.Scene, models.SceneCuepoint]("cuepoints", cuepointRefProj, func(s *models.Scene) []models.SceneCuepoint { return s.Cuepoints }),
 )
 
