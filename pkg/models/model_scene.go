@@ -1193,7 +1193,7 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.Order("added_date desc")
 	case "added_asc":
 		tx = tx.Order("added_date asc")
-	case "release_desc":
+	case "release_desc", "":
 		tx = tx.Order("release_date desc")
 	case "release_asc":
 		tx = tx.Order("release_date asc")
@@ -1264,7 +1264,7 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		//tx = tx.Order(`(select max(er.external_date) from external_reference_links erl join external_references er on er.id=erl.external_reference_id where erl.internal_table='scenes' and erl.internal_db_id=scenes.id and er.external_source like 'alternate scene %') desc`)
 		tx = tx.Order(`(select max(erl.udf_datetime1) from external_reference_links erl where erl.internal_table='scenes' and erl.internal_db_id=scenes.id and erl.external_source like 'alternate scene %') desc`)
 	default:
-		tx = tx.Order("release_date desc")
+		tx = tx.Order(r.Sort.OrElse("release_date desc"))
 	}
 
 	// Add second order to keep things stable in case of ties
