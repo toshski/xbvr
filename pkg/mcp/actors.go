@@ -47,7 +47,7 @@ func registerActorTools(s *sdk.Server, d Deps) {
 type ActorLister func(ctx context.Context, req models.RequestActorList) (total int, actors []models.Actor, err error)
 
 type ListActorInput struct {
-	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per file. Defaults to a small set. id is always included."`
+	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per actor. Defaults to a small set."`
 
 	DlState         string   `json:"dlState,omitempty" jsonschema:"specify available"`
 	Limit           *int     `json:"limit,omitempty" jsonschema:"total number of actors to return"`
@@ -71,7 +71,7 @@ type ListActorInput struct {
 	MaxRating       *float64 `json:"max_rating,omitempty" jsonschema:"maximum actor rating"`
 	MinSceneRating  *float64 `json:"min_scene_rating,omitempty" jsonschema:"minimum average scene rating for the actor"`
 	MaxSceneRating  *float64 `json:"max_scene_rating,omitempty" jsonschema:"maximum average scene rating for the actor"`
-	Sort            string   `json:"sort,omitempty" jsonschema:"name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc"`
+	Sort            string   `json:"sort,omitempty" jsonschema:"builtin sorts name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
 	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date File db row Created From"`
 	DatedCreatedTo  string   `json:"datedCreatedTo,omitempty" jsonschema:"Date File db row Created Until"`
@@ -91,9 +91,7 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 			return nil, ListOutput{}, err
 		}
 
-		//limit, offset := clampPaging(in.Limit, in.Offset)
-		limit := defaultLimit
-		offset := 0
+		limit, offset := clampPaging(in.Limit, in.Offset)
 
 		total, actors, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
 		if err != nil {
@@ -182,7 +180,7 @@ func getActorFiltersHandler(d Deps) func(context.Context, *sdk.CallToolRequest, 
 type ActorFlagInput struct {
 	ActorID uint   `json:"actor_id" jsonschema:"the actors internal numeric database id"`
 	Field   string `json:"field" jsonschema:"must be watchlist, favourite, trailerlist, needs_update, watched, is_hidden and wishlist"`
-	Value   *bool  `json:"valueomitempty" jsonschema:"if omitted the field value will be toggled between true and false"`
+	Value   *bool  `json:"value,omitempty" jsonschema:"if omitted the field value will be toggled between true and false. do not use toggle if a specific value is required"`
 }
 type ActorFlagSetter func(ctx context.Context, req api.RequestToggleActorList) (ret int, err error)
 

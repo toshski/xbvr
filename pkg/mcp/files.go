@@ -39,7 +39,7 @@ type ListFileInput struct {
 	Fields          []string `json:"fields,omitempty" jsonschema:"Fields to return per file. Defaults to a small set. id is always included."`
 	State           string   `json:"state,omitempty" jsonschema:"matched or unmatched with a scene"`
 	CreatedDate     []string `json:"createdDate,omitempty" jsonschema:"use RFC3339 format"`
-	Sort            string   `json:"sort,omitempty" jsonschema:"filename_asc, filename_desc, created_time_asc, created_time_desc, is_watched, duration_asc, duration_desc, size_asc, size_desc, video_height_asc, video_height_desc, video_width_asc, video_width_desc, video_bitrate_asc, video_bitrate_desc, video_avgfps_val_asc, video_avgfps_val_desc"`
+	Sort            string   `json:"sort,omitempty" jsonschema:"builtin sorts filename_asc, filename_desc, created_time_asc, created_time_desc, is_watched, duration_asc, duration_desc, size_asc, size_desc, video_height_asc, video_height_desc, video_width_asc, video_width_desc, video_bitrate_asc, video_bitrate_desc, video_avgfps_val_asc, video_avgfps_val_desc or can specify any valid order by clause (exclude order by literal)"`
 	Resolutions     []string `json:"resolutions,omitempty" jsonschema:"below4k, 4k, 5k, 6k, above6k"`
 	Framerates      []string `json:"framerates,omitempty" jsonschema:"30fps, 60fps, other"`
 	Bitrates        []string `json:"bitrates,omitempty" jsonschema:"low, medium, high, ultraultra"`

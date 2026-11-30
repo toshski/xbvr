@@ -455,7 +455,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	}
 
 	switch r.Sort.OrElse("") {
-	case "name_asc":
+	case "name_asc", "":
 		tx = tx.Order("name asc")
 	case "name_desc":
 		tx = tx.Order("name desc")
@@ -504,7 +504,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 		tx = tx.
 			Order("actors.`avail_count` desc, actors.name")
 	default:
-		tx = tx.Order("name asc")
+		tx = tx.Order(r.Sort.OrElse(""))
 	}
 
 	tx.Group("actors.id").

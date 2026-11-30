@@ -2,46 +2,41 @@ package mcp
 
 import "github.com/xbapps/xbvr/pkg/models"
 
-// One Projector per exposed model. Built once at package init.
+// One Projector per exposed model or reference model. Built once at package init.
 // Fields are discovered by reflection; deny/override/defaults tune what is exposed.
 
-var sceneProj = NewProjector[models.Scene](
-	WithDefaults[models.Scene]("id", "title", "site", "released", "is_watched"), // TODO: match real json names
-	WithDeny[models.Scene](
-	// TODO: heavy or internal fields, e.g. raw JSON blobs, file paths
-	),
-	// Example of reshaping a relation into something compact:
-	// WithOverride("cast", func(s *models.Scene) any {
-	// 	names := make([]string, 0, len(s.Cast))
-	// 	for _, a := range s.Cast {
-	// 		names = append(names, a.Name)
-	// 	}
-	// 	return names
-	// }),
-)
 var actorProj = NewProjector[models.Actor](
-	WithDefaults[models.Actor]("id", "name"), // TODO: match real json names
-	WithDeny[models.Actor](
-	// TODO: heavy or internal fields, e.g. raw JSON blobs, file paths
-	),
-	// Example of reshaping a relation into something compact:
-	// WithOverride("cast", func(s *models.Scene) any {
-	// 	names := make([]string, 0, len(s.Cast))
-	// 	for _, a := range s.Cast {
-	// 		names = append(names, a.Name)
-	// 	}
-	// 	return names
-	// }),
+	WithDefaults[models.Actor]("id", "name"),
+	WithRelation[models.Actor, models.Scene]("scenes", sceneRefProj, func(a *models.Actor) []models.Scene { return a.Scenes }),
 )
 var volumeProj = NewProjector[models.Volume](
-	WithDefaults[models.Volume]("id", "name"),
+	WithDefaults[models.Volume]("id", "path"),
 	WithDeny[models.Volume](),
 )
 
 var fileProj = NewProjector[models.File](
-	WithDefaults[models.File]("id", "filename"), // TODO: match real json names
-	WithDeny[models.File](),                     // TODO: decide deliberately; paths reveal filesystem layout
+	WithDefaults[models.File]("id", "filename"),
 )
 
-// Later:
-// var actorProj = NewProjector[models.Actor](WithDefaults[models.Actor]("id", "name"), ...)
+var castRefProj = NewProjector[models.Actor](
+	WithDefaults[models.Actor]("id", "name"),
+	WithDeny[models.Actor]("scenes", "aka_groups", "image_url", "image_arr", "biography", "urls", "tattoos", "piercings"), // deny what you never want via this path
+)
+var tagRefProj = NewProjector[models.Tag](WithDefaults[models.Tag]("id", "name"), WithDeny[models.Tag]("scenes"))
+
+var sceneProj = NewProjector[models.Scene](
+	WithDefaults[models.Scene]("id", "title", "site", "release_date", "is_watched"),
+	WithRelation[models.Scene, models.Actor]("cast", castRefProj, func(s *models.Scene) []models.Actor { return s.Cast }),
+	WithRelation[models.Scene, models.Tag]("tags", tagRefProj, func(s *models.Scene) []models.Tag { return s.Tags }),
+	WithRelation[models.Scene, models.File]("files", fileProj, func(s *models.Scene) []models.File { return s.Files }),
+	WithRelation[models.Scene, models.SceneCuepoint]("cuepoints", cuepointRefProj, func(s *models.Scene) []models.SceneCuepoint { return s.Cuepoints }),
+)
+
+var cuepointRefProj = NewProjector[models.SceneCuepoint](
+	WithDefaults[models.SceneCuepoint]("id", "name", "time_start"),
+)
+
+var sceneRefProj = NewProjector[models.Scene](
+	WithDefaults[models.Scene]("id", "scene_id", "title", "site"),
+	WithDeny[models.Scene]("cast", "tags", "file", "cuepoints", "history", "alternate_source"),
+)

@@ -191,7 +191,7 @@ func ListFiles(r RequestFileList) []models.File {
 
 	// Sorting
 	switch r.Sort.OrElse("") {
-	case "filename_asc":
+	case "filename_asc", "":
 		tx = tx.Order("filename asc")
 	case "filename_desc":
 		tx = tx.Order("filename desc")
@@ -223,6 +223,8 @@ func ListFiles(r RequestFileList) []models.File {
 		tx = tx.Order("video_avg_frame_rate_val asc")
 	case "video_avgfps_val_desc":
 		tx = tx.Order("video_avg_frame_rate_val desc")
+	default:
+		tx = tx.Order(r.Sort.OrElse(""))
 	}
 
 	if r.DateCreatedFrom.Present() {

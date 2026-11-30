@@ -47,7 +47,7 @@ type ListScenesInput struct {
 	Limit            *int     `json:"limit,omitempty" jsonschema:"Max scenes to return (default 99999, max 99999)"`
 	Offset           *int     `json:"offset,omitempty" jsonschema:"Number of scenes to skip, for paging"`
 	Fields           []string `json:"fields,omitempty" jsonschema:"Fields to return per scene. Defaults to a small set. id is always included."`
-	DlState          string   `json:"dl_state,omitempty" jsonschema:"Download state filter"` // TODO: enumerate real values
+	DlState          string   `json:"dl_state,omitempty" jsonschema:"any(excluding hidden), available(IsAvailable and IsAccessible not hidden), downloaded(IsAvailable not hidden), missing(not IsAvailable and not hidden), hidden"`
 	IsAvailable      *bool    `json:"is_available,omitempty" jsonschema:"Only scenes with a matched file"`
 	IsAccessible     *bool    `json:"is_accessible,omitempty" jsonschema:"Only scenes whose file is currently reachable"`
 	IsWatched        *bool    `json:"is_watched,omitempty" jsonschema:"Filter by watched state"`
@@ -59,7 +59,7 @@ type ListScenesInput struct {
 	Attributes       []string `json:"attributes,omitempty" jsonschema:"Attribute filters"`
 	Volume           *int     `json:"volume,omitempty" jsonschema:"Volume ID"`
 	ReleaseMonth     string   `json:"release_month,omitempty" jsonschema:"Release month, YYYY-MM"`
-	Sort             string   `json:"sort,omitempty" jsonschema:"Sort order"` // TODO: enumerate real values
+	Sort             string   `json:"sort,omitempty" jsonschema:"builtin sorts added_desc,added_asc,release_descrelease_asc,title_desc,total_file_size_desc,total_file_size_asc,total_watch_time_desc,total_watch_time_asc,rating_desc,rating_asc,last_opened_desc,last_opened_asc,scene_added_desc,scene_updated_asc,scene_updated_desc,last_ocount_desc,ocount_desc,script_published_desc,scene_id_desc,site_asc,random,alt_src_desc,studio_downloads_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
 	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Date Scene Released From"`
 	DateReleasedTo   string   `json:"dateReleasedTo,omitempty" jsonschema:"Date Scene Released Until"`
