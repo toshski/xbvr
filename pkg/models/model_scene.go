@@ -787,7 +787,7 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 			if err == nil {
 				tx = tx.Where("scenes.id = ?", id)
 			} else {
-				tx = tx.Where("title like ? or scene_id = ?", "%"+filter+"%", filter)
+				tx = tx.Where("scenes.title like ? or scenes.scene_id = ?", "%"+filter+"%", filter)
 			}
 		}
 
