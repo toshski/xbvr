@@ -792,6 +792,9 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.
 			Joins("left join files on files.scene_id=scenes.id").
 			Where("files.volume_id = ?", r.Volume.OrElse(0))
+	} else {
+		tx = tx.
+			Joins("left join files on files.scene_id=scenes.id")
 	}
 
 	for _, i := range r.Lists {
