@@ -424,6 +424,13 @@ func (i ConfigResource) toggleSiteField(req *restful.Request, resp *restful.Resp
 }
 
 func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Response, db *gorm.DB) {
+	resp.WriteHeaderAndEntity(http.StatusOK, ListSitesWithDB(db))
+}
+func ListSitesWithDB(db *gorm.DB) []models.Site {
+	if db == nil {
+		db, _ = models.GetDB()
+		defer db.Close()
+	}
 	var sites []models.Site
 	switch db.Dialect().GetName() {
 	case "mysql":
@@ -457,7 +464,7 @@ func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Resp
 		sites[idx].HasScraper = scraperSet[site.ID]
 		sites[idx].SceneCount = countMap[site.ID]
 	}
-	resp.WriteHeaderAndEntity(http.StatusOK, sites)
+	return sites
 }
 
 func (i ConfigResource) siteMatchParams(req *restful.Request, resp *restful.Response) {
@@ -615,6 +622,9 @@ func (i ConfigResource) saveOptionsDeoVR(req *restful.Request, resp *restful.Res
 }
 
 func (i ConfigResource) listStorage(req *restful.Request, resp *restful.Response) {
+	resp.WriteHeaderAndEntity(http.StatusOK, ListStorage())
+}
+func ListStorage() GetStorageResponse {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -637,7 +647,7 @@ func (i ConfigResource) listStorage(req *restful.Request, resp *restful.Response
 	}
 	out.ForbiddenVideoExt = config.ForbiddenVideoExtensions
 	out.DefaultVideoExt = config.DefaultVideoExtensions
-	resp.WriteHeaderAndEntity(http.StatusOK, out)
+	return out
 }
 
 func (i ConfigResource) addStorage(req *restful.Request, resp *restful.Response) {

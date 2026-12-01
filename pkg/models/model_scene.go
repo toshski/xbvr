@@ -677,7 +677,7 @@ type RequestSceneList struct {
 	DateReleasedTo   optional.String   `json:"dateTo"`
 	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
 	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
-	DateModifiedFrom optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedFrom  optional.String   `json:"dateUpdatedFrom"`
 	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }
 
@@ -792,9 +792,6 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.
 			Joins("left join files on files.scene_id=scenes.id").
 			Where("files.volume_id = ?", r.Volume.OrElse(0))
-	} else {
-		tx = tx.
-			Joins("left join files on files.scene_id=scenes.id")
 	}
 
 	for _, i := range r.Lists {
@@ -1155,40 +1152,22 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 	}
 
 	if r.DateReleasedFrom.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateReleasedFrom.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("release_date >= ?", dateParsed)
-		}
+		tx = tx.Where("scenes.release_date >= ?", r.DateReleasedFrom.OrElse(""))
 	}
 	if r.DateReleasedTo.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateReleasedTo.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("release_date <= ?", dateParsed)
-		}
+		tx = tx.Where("scenes.release_date <= ?", r.DateReleasedTo.OrElse(""))
 	}
 	if r.DateCreatedFrom.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateCreatedFrom.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("created_at >= ?", dateParsed)
-		}
+		tx = tx.Where("scenes.created_at >= ?", r.DateCreatedFrom.OrElse(""))
 	}
 	if r.DatedCreatedTo.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DatedCreatedTo.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("created_at <= ?", dateParsed)
-		}
+		tx = tx.Where("scenes.created_at <= ?", r.DatedCreatedTo.OrElse(""))
 	}
-	if r.DateModifiedFrom.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateModifiedFrom.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("updated_at >= ?", dateParsed)
-		}
+	if r.DateUpdatedFrom.Present() {
+		tx = tx.Where("scenes.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
 	}
 	if r.DateUpdatedTo.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateUpdatedTo.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("updated_at <= ?", dateParsed)
-		}
+		tx = tx.Where("scenes.updated_at <= ?", r.DateUpdatedTo.OrElse(""))
 	}
 
 	switch r.Sort.OrElse("") {

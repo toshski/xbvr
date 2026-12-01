@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/araddon/dateparse"
 	"github.com/avast/retry-go/v4"
 	"github.com/jinzhu/gorm"
 	"github.com/markphelps/optional"
@@ -57,35 +56,35 @@ type Actor struct {
 }
 
 type RequestActorList struct {
-	DlState          optional.String   `json:"dlState"`
-	Limit            optional.Int      `json:"limit"`
-	Offset           optional.Int      `json:"offset"`
-	Lists            []optional.String `json:"lists"`
-	Cast             []optional.String `json:"cast"`
-	Sites            []optional.String `json:"sites"`
-	Tags             []optional.String `json:"tags"`
-	Attributes       []optional.String `json:"attributes"`
-	JumpTo           optional.String   `json:"jumpTo"`
-	MinAge           optional.Int      `json:"min_age"`
-	MaxAge           optional.Int      `json:"max_age"`
-	MinHeight        optional.Int      `json:"min_height"`
-	MaxHeight        optional.Int      `json:"max_height"`
-	MinWeight        optional.Int      `json:"min_weight"`
-	MaxWeight        optional.Int      `json:"max_weight"`
-	MinCount         optional.Int      `json:"min_count"`
-	MaxCount         optional.Int      `json:"max_count"`
-	MinAvail         optional.Int      `json:"min_avail"`
-	MaxAvail         optional.Int      `json:"max_avail"`
-	MinRating        optional.Float64  `json:"min_rating"`
-	MaxRating        optional.Float64  `json:"max_rating"`
-	MinSceneRating   optional.Float64  `json:"min_scene_rating"`
-	MaxSceneRating   optional.Float64  `json:"max_scene_rating"`
-	Sort             optional.String   `json:"sort"`
-	FilterSQL        optional.String   `json:"filterSql"`
-	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
-	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
-	DateModifiedFrom optional.String   `json:"dateUpdatedFrom"`
-	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
+	DlState         optional.String   `json:"dlState"`
+	Limit           optional.Int      `json:"limit"`
+	Offset          optional.Int      `json:"offset"`
+	Lists           []optional.String `json:"lists"`
+	Cast            []optional.String `json:"cast"`
+	Sites           []optional.String `json:"sites"`
+	Tags            []optional.String `json:"tags"`
+	Attributes      []optional.String `json:"attributes"`
+	JumpTo          optional.String   `json:"jumpTo"`
+	MinAge          optional.Int      `json:"min_age"`
+	MaxAge          optional.Int      `json:"max_age"`
+	MinHeight       optional.Int      `json:"min_height"`
+	MaxHeight       optional.Int      `json:"max_height"`
+	MinWeight       optional.Int      `json:"min_weight"`
+	MaxWeight       optional.Int      `json:"max_weight"`
+	MinCount        optional.Int      `json:"min_count"`
+	MaxCount        optional.Int      `json:"max_count"`
+	MinAvail        optional.Int      `json:"min_avail"`
+	MaxAvail        optional.Int      `json:"max_avail"`
+	MinRating       optional.Float64  `json:"min_rating"`
+	MaxRating       optional.Float64  `json:"max_rating"`
+	MinSceneRating  optional.Float64  `json:"min_scene_rating"`
+	MaxSceneRating  optional.Float64  `json:"max_scene_rating"`
+	Sort            optional.String   `json:"sort"`
+	FilterSQL       optional.String   `json:"filterSql"`
+	DateCreatedFrom optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo  optional.String   `json:"datedCreatedTo"`
+	DateUpdatedFrom optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo   optional.String   `json:"dateUpdatedTo"`
 }
 type ResponseActorList struct {
 	Results            int     `json:"results"`
@@ -185,28 +184,16 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 		tx = tx.Where(r.FilterSQL.OrElse(""))
 	}
 	if r.DateCreatedFrom.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateCreatedFrom.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("created_at >= ?", dateParsed)
-		}
+		tx = tx.Where("actors.created_at >= ?", r.DateCreatedFrom.OrElse(""))
 	}
 	if r.DatedCreatedTo.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DatedCreatedTo.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("created_at <= ?", dateParsed)
-		}
+		tx = tx.Where("actors.created_at <= ?", r.DatedCreatedTo.OrElse(""))
 	}
-	if r.DateModifiedFrom.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateModifiedFrom.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("updated_at >= ?", dateParsed)
-		}
+	if r.DateUpdatedFrom.Present() {
+		tx = tx.Where("actors.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
 	}
 	if r.DateUpdatedTo.Present() {
-		dateParsed, err := dateparse.ParseLocal(strings.Replace(r.DateUpdatedTo.OrElse(""), ",", "", -1))
-		if err == nil {
-			tx = tx.Where("updated_at <= ?", dateParsed)
-		}
+		tx = tx.Where("actors.updated_at <= ?", r.DateUpdatedTo.OrElse(""))
 	}
 
 	for _, i := range r.Lists {

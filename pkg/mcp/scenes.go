@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/markphelps/optional"
@@ -39,6 +41,13 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
 		}, setSceneFlagHandler(d))
 	}
+	if d.SetSceneRating != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "set_scene_ratings",
+			Description: "sets a the rating of a list of scenes",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
+		}, setSceneRatingHandler(d))
+	}
 
 }
 
@@ -60,13 +69,13 @@ type ListScenesInput struct {
 	Volume           *int     `json:"volume,omitempty" jsonschema:"Volume ID"`
 	ReleaseMonth     string   `json:"release_month,omitempty" jsonschema:"Release month, YYYY-MM"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"builtin sorts added_desc,added_asc,release_descrelease_asc,title_desc,total_file_size_desc,total_file_size_asc,total_watch_time_desc,total_watch_time_asc,rating_desc,rating_asc,last_opened_desc,last_opened_asc,scene_added_desc,scene_updated_asc,scene_updated_desc,last_ocount_desc,ocount_desc,script_published_desc,scene_id_desc,site_asc,random,alt_src_desc,studio_downloads_desc or can specify any valid order by clause (exclude order by literal)"`
-	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
-	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Date Scene Released From"`
-	DateReleasedTo   string   `json:"dateReleasedTo,omitempty" jsonschema:"Date Scene Released Until"`
-	DateCreatedFrom  string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date Scene row Created From"`
-	DatedCreatedTo   string   `json:"datedCreatedTo,omitempty" jsonschema:"Date Scene row Created Until"`
-	DateUpdatedFrom  string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date Scene row Modified From"`
-	DateUpdatedTo    string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date Scene row Modified Until"`
+	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg scenes. Preload/Related table columns cannot be used in the FilterSQL"`
+	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Scenes released on or after this date, YYYY-MM-DD"`
+	DateReleasedTo   string   `json:"dateReleasedTo,omitempty" jsonschema:"Scenes released on or before this date, YYYY-MM-DD"`
+	DateCreatedFrom  string   `json:"dateCreatedFrom,omitempty" jsonschema:"Scenes added on or after this date, YYYY-MM-DD"`
+	DateCreatedTo    string   `json:"dateCreatedTo,omitempty" jsonschema:"Scenes added on or before this date, YYYY-MM-DD"`
+	DateUpdatedFrom  string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Scenes modified on or after this date, YYYY-MM-DD"`
+	DateUpdatedTo    string   `json:"dateUpdatedTo,omitempty" jsonschema:"Scenes modified on or before this date, YYYY-MM-DD"`
 }
 
 func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListScenesInput) (*sdk.CallToolResult, ListOutput, error) {
@@ -75,14 +84,16 @@ func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListS
 		// Validate fields first so a bad request never reaches the database.
 		fields, err := sceneProj.Resolve(in.Fields)
 		if err != nil {
-			return nil, ListOutput{}, err
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
 		}
-
+		if err := validateSceneDates(in); err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
+		}
 		limit, offset := clampPaging(in.Limit, in.Offset)
 
 		total, scenes, err := d.ListScenes(ctx, toSceneRequest(in, limit, offset))
 		if err != nil {
-			return nil, ListOutput{}, fmt.Errorf("list scenes: %w", err)
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list scenes: %w", err)
 		}
 		for idx, scene := range scenes {
 			str := fmt.Sprintf(`{"dlState":"any","lists":[],"isAvailable":null,"isAccessible":null,"isHidden":false,"isWatched":null,"titleFilter":"%v","releaseMonth":"","cast":[],"sites":[],"tags":[],"cuepoint":[],"attributes":[],"volume":0,"sort":"release_desc"}`, scene.ID)
@@ -121,14 +132,21 @@ func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneLi
 		DateReleasedFrom: optStr(in.DateReleasedFrom),
 		DateReleasedTo:   optStr(in.DateReleasedTo),
 		DateCreatedFrom:  optStr(in.DateCreatedFrom),
-		DatedCreatedTo:   optStr(in.DatedCreatedTo),
-		DateModifiedFrom: optStr(in.DateUpdatedFrom),
+		DatedCreatedTo:   optStr(in.DateCreatedTo),
+		DateUpdatedFrom:  optStr(in.DateUpdatedFrom),
 		DateUpdatedTo:    optStr(in.DateUpdatedTo),
 	}
 	if in.Volume != nil {
 		r.Volume = optional.NewInt(*in.Volume)
 	}
 	return r
+}
+func validateSceneDates(in ListScenesInput) error {
+	return errors.Join(
+		checkDateRange("dateReleasedFrom", in.DateReleasedFrom, "dateReleasedTo", in.DateReleasedTo),
+		checkDateRange("dateCreatedFrom", in.DateCreatedFrom, "dateCreatedTo", in.DateCreatedTo),
+		checkDateRange("dateUpdatedFrom", in.DateUpdatedFrom, "dateUpdatedTo", in.DateUpdatedTo),
+	)
 }
 
 // get scene filters
@@ -184,17 +202,61 @@ type SceneFlagInput struct {
 	Field   string `json:"field" jsonschema:"must be watchlist, favourite, trailerlist, needs_update, watched, is_hidden and wishlist"`
 	Value   *bool  `json:"value,omitempty" jsonschema:"if omitted the field value will be toggled between true and false"`
 }
+type SceneFlagInputList struct {
+	SceneFlagInputs []SceneFlagInput `json:"flag_updates" jsonschema:"List of scenes and flag to update"`
+}
 type SceneFlagSetter func(ctx context.Context, req api.RequestToggleList) (ret int, err error)
 
-func setSceneFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, SceneFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
-	return func(ctx context.Context, _ *sdk.CallToolRequest, in SceneFlagInput) (*sdk.CallToolResult, GenericResponse, error) {
-		var r api.RequestToggleList
-		r.SceneID = in.SceneID
-		r.List = in.Field
-		r.Value = in.Value
-		ret, _ := d.SetSceneFlags(ctx, r)
+func setSceneFlagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, SceneFlagInputList) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in SceneFlagInputList) (*sdk.CallToolResult, GenericResponse, error) {
+		var msg []string
+		ret := 200
+		for _, changeRequest := range in.SceneFlagInputs {
+			var r api.RequestToggleList
+			r.SceneID = changeRequest.SceneID
+			r.List = changeRequest.Field
+			r.Value = changeRequest.Value
+			httpcode, _ := d.SetSceneFlags(ctx, r)
 
-		return nil, GenericResponse{Done: true, Returncode: ret}, nil
+			if httpcode != 200 {
+				msg = append(msg, fmt.Sprintf("Updating scene %v: return code %v", r.SceneID, httpcode))
+				ret = -1
+			}
+		}
+
+		return nil, GenericResponse{Done: true, Returncode: ret, ResponseMsg: strings.Join(msg, ", ")}, nil
+	}
+}
+
+// set scene ratings
+type SceneRatingInput struct {
+	ID     int     `json:"id" jsonschema:"Scene, internal database id"`
+	Rating float64 `json:"star_rating" jsonschema:"0 to 5, in .5 increments"`
+}
+type SceneRatingInputList struct {
+	SceneRatingUpdateRequests []SceneRatingInput `json:"rating_updates" jsonschema:"List of scene id and rating values"`
+}
+type SceneRatingSetter func(ctx context.Context, id int, req api.RequestSetSceneRating) (err error)
+
+func setSceneRatingHandler(d Deps) func(context.Context, *sdk.CallToolRequest, SceneRatingInputList) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in SceneRatingInputList) (*sdk.CallToolResult, GenericResponse, error) {
+		ret := 1
+		var msg []string
+		for _, r := range in.SceneRatingUpdateRequests {
+			doubled := r.Rating * 2
+			if r.Rating < 0 || r.Rating > 5 || math.Trunc(doubled) != doubled {
+				msg = append(msg, fmt.Sprintf("Error rating %v is invalid for scene %v", r.Rating, r.ID))
+				continue
+			}
+
+			var apiRequest api.RequestSetSceneRating
+			apiRequest.Rating = r.Rating
+			e := d.SetSceneRating(ctx, r.ID, apiRequest)
+			if e != nil {
+				msg = append(msg, fmt.Sprintf("Updating scene %v: %s", r.ID, e.Error()))
+			}
+		}
+		return nil, GenericResponse{Done: true, Returncode: ret, ResponseMsg: strings.Join(msg, ", ")}, nil
 	}
 }
 

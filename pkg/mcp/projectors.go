@@ -18,6 +18,10 @@ var fileProj = NewProjector[models.File](
 	WithDefaults[models.File]("id", "filename"),
 )
 
+var siteProj = NewProjector[models.Site](
+	WithDefaults[models.Site]("id", "name"),
+	WithDeny[models.Site]("is_builtin", "matching_params"),
+)
 var castRefProj = NewProjector[models.Actor](
 	WithDefaults[models.Actor]("id", "name"),
 	WithDeny[models.Actor]("scenes", "aka_groups", "image_url", "image_arr", "biography", "urls", "tattoos", "piercings"), // deny what you never want via this path

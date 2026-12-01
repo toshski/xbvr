@@ -803,16 +803,24 @@ func (i SceneResource) rateScene(req *restful.Request, resp *restful.Response) {
 		return
 	}
 
+	scene, err := RateScene(sceneId, r)
+	if err == nil {
+		resp.WriteHeaderAndEntity(http.StatusOK, scene)
+	} else {
+		resp.WriteHeaderAndEntity(http.StatusInternalServerError, scene)
+	}
+}
+func RateScene(sceneId int, r RequestSetSceneRating) (models.Scene, error) {
 	var scene models.Scene
 	db, _ := models.GetDB()
-	err = scene.GetIfExistByPK(uint(sceneId))
+	defer db.Close()
+	err := scene.GetIfExistByPK(uint(sceneId))
 	if err == nil {
 		scene.StarRating = r.Rating
 		scene.Save()
 	}
-	db.Close()
 
-	resp.WriteHeaderAndEntity(http.StatusOK, scene)
+	return scene, err
 }
 
 func (i SceneResource) selectScript(req *restful.Request, resp *restful.Response) {

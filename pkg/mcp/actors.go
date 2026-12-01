@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -72,11 +73,11 @@ type ListActorInput struct {
 	MinSceneRating  *float64 `json:"min_scene_rating,omitempty" jsonschema:"minimum average scene rating for the actor"`
 	MaxSceneRating  *float64 `json:"max_scene_rating,omitempty" jsonschema:"maximum average scene rating for the actor"`
 	Sort            string   `json:"sort,omitempty" jsonschema:"builtin sorts name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc or can specify any valid order by clause (exclude order by literal)"`
-	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the where literal"`
-	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Date File db row Created From"`
-	DatedCreatedTo  string   `json:"datedCreatedTo,omitempty" jsonschema:"Date File db row Created Until"`
-	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Date File db row Modified From"`
-	DateUpdatedTo   string   `json:"dateUpdatedTo,omitempty" jsonschema:"Date File db row Modified Until"`
+	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg actors. Preload/Related table columns cannot be used in the FilterSQL"`
+	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Actors added on or after this date, YYYY-MM-DD"`
+	DateCreatedTo   string   `json:"dateCreatedTo,omitempty" jsonschema:"Actors added on or before this date, YYYY-MM-DD"`
+	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Actors modified on or after this date, YYYY-MM-DD"`
+	DateUpdatedTo   string   `json:"dateUpdatedTo,omitempty" jsonschema:"Actors modified on or before this date, YYYY-MM-DD"`
 }
 
 // ---- Handler ----
@@ -88,14 +89,17 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 		// Validate fields first so a bad request never reaches the database.
 		fields, err := actorProj.Resolve(in.Fields)
 		if err != nil {
-			return nil, ListOutput{}, err
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
+		}
+		if err := validateActorDates(in); err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
 		}
 
 		limit, offset := clampPaging(in.Limit, in.Offset)
 
 		total, actors, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
 		if err != nil {
-			return nil, ListOutput{}, fmt.Errorf("list actor: %w", err)
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list actor: %w", err)
 		}
 		for idx, actor := range actors {
 			str := fmt.Sprintf(`{"dlState":"Any","lists":[],"cast":[],"sites":[],"tags":[],"attributes":[],"actorFilter":"%v","jumpTo":"","min_age":18,"max_age":100,"min_height":120,"max_height":220,"min_weight":25,"max_weight":150,"min_count":0,"max_count":150,"min_avail":0,"max_avail":150,"min_rating":0,"max_rating":5,"min_scene_rating":0,"max_scene_rating":5,"sort":"name_asc","cuepoint":[],"isAccessible":null,"isAvailable":null,"isWatched":null,"limit":null,"offset":null,"releaseMonth":null,"volume":0}`, actor.ID)
@@ -116,37 +120,43 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 
 func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorList {
 	r := models.RequestActorList{
-		Limit:            optional.NewInt(limit),
-		Offset:           optional.NewInt(offset),
-		DlState:          optStr(in.DlState),
-		Sort:             optStr(in.Sort),
-		Lists:            optStrs(in.Lists),
-		Cast:             optStrs(in.Cast),
-		Sites:            optStrs(in.Sites),
-		Attributes:       optStrs(in.Attributes),
-		JumpTo:           optStr(in.JumpTo),
-		MinAge:           optInt(in.MinAge),
-		MaxAge:           optInt(in.MaxAge),
-		MinHeight:        optInt(in.MinHeight),
-		MaxHeight:        optInt(in.MaxHeight),
-		MinWeight:        optInt(in.MinWeight),
-		MaxWeight:        optInt(in.MaxWeight),
-		MinCount:         optInt(in.MinCount),
-		MaxCount:         optInt(in.MaxCount),
-		MinAvail:         optInt(in.MinAvail),
-		MaxAvail:         optInt(in.MaxAvail),
-		MinRating:        optFloat64(in.MinRating),
-		MaxRating:        optFloat64(in.MaxRating),
-		MinSceneRating:   optFloat64(in.MinSceneRating),
-		MaxSceneRating:   optFloat64(in.MaxSceneRating),
-		FilterSQL:        optStr(in.FilterSQL),
-		DateCreatedFrom:  optStr(in.DateCreatedFrom),
-		DatedCreatedTo:   optStr(in.DatedCreatedTo),
-		DateModifiedFrom: optStr(in.DateUpdatedFrom),
-		DateUpdatedTo:    optStr(in.DateUpdatedTo),
+		Limit:           optional.NewInt(limit),
+		Offset:          optional.NewInt(offset),
+		DlState:         optStr(in.DlState),
+		Sort:            optStr(in.Sort),
+		Lists:           optStrs(in.Lists),
+		Cast:            optStrs(in.Cast),
+		Sites:           optStrs(in.Sites),
+		Attributes:      optStrs(in.Attributes),
+		JumpTo:          optStr(in.JumpTo),
+		MinAge:          optInt(in.MinAge),
+		MaxAge:          optInt(in.MaxAge),
+		MinHeight:       optInt(in.MinHeight),
+		MaxHeight:       optInt(in.MaxHeight),
+		MinWeight:       optInt(in.MinWeight),
+		MaxWeight:       optInt(in.MaxWeight),
+		MinCount:        optInt(in.MinCount),
+		MaxCount:        optInt(in.MaxCount),
+		MinAvail:        optInt(in.MinAvail),
+		MaxAvail:        optInt(in.MaxAvail),
+		MinRating:       optFloat64(in.MinRating),
+		MaxRating:       optFloat64(in.MaxRating),
+		MinSceneRating:  optFloat64(in.MinSceneRating),
+		MaxSceneRating:  optFloat64(in.MaxSceneRating),
+		FilterSQL:       optStr(in.FilterSQL),
+		DateCreatedFrom: optStr(in.DateCreatedFrom),
+		DatedCreatedTo:  optStr(in.DateCreatedTo),
+		DateUpdatedFrom: optStr(in.DateUpdatedFrom),
+		DateUpdatedTo:   optStr(in.DateUpdatedTo),
 	}
 
 	return r
+}
+func validateActorDates(in ListActorInput) error {
+	return errors.Join(
+		checkDateRange("dateCreatedFrom", in.DateCreatedFrom, "dateCreatedTo", in.DateCreatedTo),
+		checkDateRange("dateUpdatedFrom", in.DateUpdatedFrom, "dateUpdatedTo", in.DateUpdatedTo),
+	)
 }
 
 // get actor filters

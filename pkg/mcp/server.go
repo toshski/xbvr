@@ -2,10 +2,12 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/markphelps/optional"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,11 +23,12 @@ const (
 
 // ListOutput is shared by all list-style tools.
 type ListOutput struct {
-	Total   int              `json:"total"`
-	Offset  int              `json:"offset"`
-	Limit   int              `json:"limit"`
-	HasMore bool             `json:"has_more"`
-	Items   []map[string]any `json:"items"`
+	Total       int              `json:"total"`
+	Offset      int              `json:"offset"`
+	Limit       int              `json:"limit"`
+	HasMore     bool             `json:"has_more"`
+	Items       []map[string]any `json:"items"`
+	ResponseMsg string           `json:"response_msg"`
 }
 
 // Deps is the seam between the MCP layer and the rest of xbvr.
@@ -34,11 +37,16 @@ type Deps struct {
 	ListScenes      SceneLister
 	GetSceneFilters SceneFiltersLister
 	SetSceneFlags   SceneFlagSetter
+	SetSceneRating  SceneRatingSetter
 	ListActors      ActorLister
 	GetActorFilters ActorFiltersLister
 	SetActorFlags   ActorFlagSetter
 	ListFiles       FileLister
 	MatchFile       FileMatcher
+	ListSites       SiteLister
+	ListVolumes     VolumeLister
+	ScanVolumes     VolumeScanner
+	ScrapSites      SiteScraper
 	Allow           func(tool string, readOnly bool) error
 }
 
@@ -79,6 +87,9 @@ func New(d Deps) *sdk.Server {
 	registerSceneTools(s, d)
 	registerFileTools(s, d)
 	registerActorTools(s, d)
+	registerSiteTools(s, d)
+	registerTaskTools(s, d)
+	registerVolumeTools(s, d)
 	return s
 }
 
@@ -216,6 +227,34 @@ func optFloat64Default(f *float64, d float64) optional.Float64 {
 }
 
 type GenericResponse struct {
-	Done       bool `default:"true" json:"done"`
-	Returncode int  `default:"0" json:"returncode"`
+	Done        bool   `default:"true" json:"done"`
+	Returncode  int    `default:"0" json:"returncode"`
+	ResponseMsg string `default:"0" json:"response_msg"`
+}
+
+// parseOptDate returns the zero time for an empty value (field omitted).
+func parseOptDate(name, v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.DateOnly, v) // "2006-01-02"; rejects 2026-13-45 and 2026-02-30
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s must be a valid date in YYYY-MM-DD format, got %q", name, v)
+	}
+	return t, nil
+}
+
+func checkDateRange(fromName, from, toName, to string) error {
+	f, err := parseOptDate(fromName, from)
+	if err != nil {
+		return err
+	}
+	t, err := parseOptDate(toName, to)
+	if err != nil {
+		return err
+	}
+	if !f.IsZero() && !t.IsZero() && f.After(t) {
+		return fmt.Errorf("%s (%s) must not be after %s (%s)", fromName, from, toName, to)
+	}
+	return nil
 }
