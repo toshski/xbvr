@@ -1151,23 +1151,35 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.Where("release_date_text LIKE ?", r.Released.OrElse("")+"%")
 	}
 
+	nextDay := func(s string) (string, error) {
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			return "", err
+		}
+		return t.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
 	if r.DateReleasedFrom.Present() {
 		tx = tx.Where("scenes.release_date >= ?", r.DateReleasedFrom.OrElse(""))
 	}
+
 	if r.DateReleasedTo.Present() {
-		tx = tx.Where("scenes.release_date <= ?", r.DateReleasedTo.OrElse(""))
+		next, _ := nextDay(r.DateReleasedTo.OrElse(""))
+		tx = tx.Where("scenes.release_date < ?", next)
 	}
+
 	if r.DateCreatedFrom.Present() {
 		tx = tx.Where("scenes.created_at >= ?", r.DateCreatedFrom.OrElse(""))
 	}
 	if r.DatedCreatedTo.Present() {
-		tx = tx.Where("scenes.created_at <= ?", r.DatedCreatedTo.OrElse(""))
+		next, _ := nextDay(r.DatedCreatedTo.OrElse(""))
+		tx = tx.Where("scenes.created_at < ?", next)
 	}
 	if r.DateUpdatedFrom.Present() {
 		tx = tx.Where("scenes.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
 	}
 	if r.DateUpdatedTo.Present() {
-		tx = tx.Where("scenes.updated_at <= ?", r.DateUpdatedTo.OrElse(""))
+		next, _ := nextDay(r.DateUpdatedTo.OrElse(""))
+		tx = tx.Where("scenes.updated_at < ?", next)
 	}
 
 	switch r.Sort.OrElse("") {

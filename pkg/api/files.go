@@ -226,17 +226,27 @@ func ListFiles(r RequestFileList) []models.File {
 		tx = tx.Order(r.Sort.OrElse(""))
 	}
 
+	nextDay := func(s string) (string, error) {
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			return "", err
+		}
+		return t.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
+
 	if r.DateCreatedFrom.Present() {
 		tx = tx.Where("files.created_at >= ?", r.DateCreatedFrom.OrElse(""))
 	}
 	if r.DatedCreatedTo.Present() {
-		tx = tx.Where("files.created_at <= ?", r.DatedCreatedTo.OrElse(""))
+		next, _ := nextDay(r.DatedCreatedTo.OrElse(""))
+		tx = tx.Where("files.created_at < ?", next)
 	}
 	if r.DateUpdatedFrom.Present() {
 		tx = tx.Where("files.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
 	}
 	if r.DateUpdatedTo.Present() {
-		tx = tx.Where("files.updated_at <= ?", r.DateUpdatedTo.OrElse(""))
+		next, _ := nextDay(r.DateUpdatedTo.OrElse(""))
+		tx = tx.Where("files.updated_at < ?", next)
 	}
 
 	tx.Find(&files)
