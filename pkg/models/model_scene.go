@@ -708,8 +708,11 @@ func QueryScenesFull(r RequestSceneList) ResponseSceneList {
 	q.Scenes = scenes
 	return q
 }
-
 func QueryScenes(r RequestSceneList, enablePreload bool) ResponseSceneList {
+	list, _ := QueryScenesWithErrorResp(r, enablePreload)
+	return list
+}
+func QueryScenesWithErrorResp(r RequestSceneList, enablePreload bool) (ResponseSceneList, error) {
 	r.Limit = optional.NewInt(r.Limit.OrElse(100))
 
 	db, _ := GetDB()
@@ -737,9 +740,9 @@ func QueryScenes(r RequestSceneList, enablePreload bool) ResponseSceneList {
 			Preload("History").
 			Preload("Cuepoints")
 	}
-	finalTx.Find(&out.Scenes)
+	err := finalTx.Find(&out.Scenes).Error
 
-	return out
+	return out, err
 }
 
 func QuerySceneIDs(r RequestSceneList) []string {

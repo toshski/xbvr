@@ -243,7 +243,7 @@ func (i ActorResource) getActors(req *restful.Request, resp *restful.Response) {
 		return
 	}
 
-	out := models.QueryActors(r, true)
+	out, _ := models.QueryActors(r, true)
 	resp.WriteHeaderAndEntity(http.StatusOK, out)
 }
 

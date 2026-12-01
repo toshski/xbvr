@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -39,7 +40,9 @@ func listVolumeHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListV
 		}
 
 		total, volumeList, err := d.ListVolumes(ctx)
-
+		if err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list volumes: %w", err)
+		}
 		out := ListOutput{
 			Total:   total,
 			Offset:  0,

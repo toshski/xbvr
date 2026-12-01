@@ -18,8 +18,8 @@ func setMcpDeps() mcp.Deps {
 		ListScenes: func(ctx context.Context, r models.RequestSceneList) (int, []models.Scene, error) {
 			j, _ := json.Marshal(r)
 			log.Infof("MCP list_scenes: %s", j)
-			res := models.QueryScenes(r, true)
-			return res.Results, res.Scenes, nil
+			res, err := models.QueryScenesWithErrorResp(r, true)
+			return res.Results, res.Scenes, err
 		},
 		GetSceneFilters: func(ctx context.Context) (mcp.FilterData, error) {
 			log.Infof("MCP get_scene_filters:")
@@ -34,15 +34,26 @@ func setMcpDeps() mcp.Deps {
 		},
 		SetSceneRating: func(ctx context.Context, id int, r api.RequestSetSceneRating) error {
 			j, _ := json.Marshal(r)
-			log.Infof("MCP set_scene_flag: %s", j)
+			log.Infof("MCP set_scene_rating: %s", j)
 			_, err := api.RateScene(id, r)
 			return err
+		},
+		SetSceneTag: func(ctx context.Context, scene models.Scene, tags []string) error {
+			log.Infof("MCP set_scene_tag: %s %s", scene.SceneID, tags)
+			api.ProcessTagChanges(&scene, &tags, nil)
+			return nil
+		},
+		BleveSearchScene: func(ctx context.Context, r mcp.BleveSearchSceneInput) ([]models.Scene, error, uint64) {
+			j, _ := json.Marshal(r)
+			log.Infof("MCP list_scenes: %s", j)
+			res, err, total := api.SearchSceneIndex(r.Query, *r.Limit+*r.Offset)
+			return res, err, total
 		},
 		ListActors: func(ctx context.Context, r models.RequestActorList) (int, []models.Actor, error) {
 			j, _ := json.Marshal(r)
 			log.Infof("MCP list_actors: %s", j)
-			res := models.QueryActors(r, true)
-			return res.Results, res.Actors, nil
+			res, err := models.QueryActors(r, true)
+			return res.Results, res.Actors, err
 		},
 		GetActorFilters: func(ctx context.Context) (mcp.ActorFilterData, error) {
 			log.Infof("MCP get_actor_filters:")
@@ -59,8 +70,8 @@ func setMcpDeps() mcp.Deps {
 		ListFiles: func(ctx context.Context, r api.RequestFileList) (int, []models.File, error) {
 			j, _ := json.Marshal(r)
 			log.Infof("MCP list_files: %s", j)
-			res := api.ListFiles(r)
-			return len(res), res, nil
+			res, err := api.ListFiles(r)
+			return len(res), res, err
 		},
 		MatchFile: func(ctx context.Context, r api.RequestMatchFile) (int, int, error) {
 			j, _ := json.Marshal(r)
@@ -69,13 +80,13 @@ func setMcpDeps() mcp.Deps {
 		},
 		ListSites: func(ctx context.Context) (int, []models.Site, error) {
 			log.Infof("MCP list_sites: ")
-			res := api.ListSitesWithDB(nil)
-			return len(res), res, nil
+			res, err := api.ListSitesWithDB(nil)
+			return len(res), res, err
 		},
 		ListVolumes: func(ctx context.Context) (int, []models.Volume, error) {
 			log.Infof("MCP list_volumes: ")
-			res := api.ListStorage()
-			return len(res.Volumes), res.Volumes, nil
+			res, err := api.ListStorage()
+			return len(res.Volumes), res.Volumes, err
 		},
 		ScanVolumes: func(ctx context.Context, id int) error {
 			log.Infof("MCP scan_volumes: %v", id)

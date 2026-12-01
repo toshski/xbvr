@@ -621,7 +621,10 @@ func (i SceneResource) getSearchFields(req *restful.Request, resp *restful.Respo
 
 func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Response) {
 	q := req.QueryParameter("q")
-
+	scenes, _, _ := SearchSceneIndex(q, 25)
+	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetScenes{Results: len(scenes), Scenes: scenes})
+}
+func SearchSceneIndex(q string, size int) (sceneList []models.Scene, err error, total uint64) {
 	db, _ := models.GetDB()
 	defer db.Close()
 	var scenes []models.Scene
@@ -667,7 +670,7 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 	idx, err := tasks.NewIndex("scenes")
 	if err != nil {
 		log.Error(err)
-		return
+		return nil, err, 0
 	}
 	if strings.HasPrefix(q, "http") {
 		// if searching for a link, see if it is in the external ref table for scene alternate source
@@ -698,13 +701,13 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 	searchRequest.Fields = []string{"Id", "title", "cast", "site", "description"}
 	searchRequest.IncludeLocations = true
 	searchRequest.From = 0
-	searchRequest.Size = 25
+	searchRequest.Size = size
 	searchRequest.SortBy([]string{"-_score"})
 
 	searchResults, err := idx.Bleve.Search(searchRequest)
 	if err != nil {
 		log.Error(err)
-		return
+		return nil, err, 0
 	}
 
 	for _, v := range searchResults.Hits {
@@ -718,7 +721,7 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 		scenes = append(scenes, scene)
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetScenes{Results: len(scenes), Scenes: scenes})
+	return scenes, nil, searchResults.Total
 }
 
 func (i SceneResource) addSceneCuepoint(req *restful.Request, resp *restful.Response) {
@@ -1011,6 +1014,10 @@ func castContains(arr []models.Actor, val interface{}) bool {
 }
 
 func ProcessTagChanges(scene *models.Scene, tags *[]string, db *gorm.DB) {
+	if db == nil {
+		db, _ = models.GetDB()
+		defer db.Close()
+	}
 	var diffs []string
 
 	newTags := make([]models.Tag, 0)

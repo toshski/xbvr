@@ -35,6 +35,9 @@ func WithOverride[T any](name string, fn func(*T) any) Option[T] {
 func WithDefaults[T any](names ...string) Option[T] {
 	return func(p *Projector[T]) { p.defaults = names }
 }
+func (p *Projector[T]) SetDefaults(names []string) {
+	p.defaults = names
+}
 
 // WithIDField sets the field always included in output (default "id").
 func WithIDField[T any](name string) Option[T] {

@@ -157,12 +157,12 @@ func QueryActorFull(r RequestActorList) ResponseActorList {
 	r.Limit = optional.NewInt(100)
 	r.Offset = optional.NewInt(0)
 
-	q := QueryActors(r, true)
+	q, _ := QueryActors(r, true)
 	actors = q.Actors
 
 	for len(actors) < q.Results {
 		r.Offset = optional.NewInt(len(actors))
-		q := QueryActors(r, true)
+		q, _ := QueryActors(r, true)
 		actors = append(actors, q.Actors...)
 	}
 
@@ -170,7 +170,7 @@ func QueryActorFull(r RequestActorList) ResponseActorList {
 	return q
 }
 
-func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
+func QueryActors(r RequestActorList, enablePreload bool) (ResponseActorList, error) {
 	limit := r.Limit.OrElse(100)
 	offset := r.Offset.OrElse(0)
 
@@ -530,11 +530,12 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	(select AVG(s.star_rating) scene_avg from scene_cast sc join scenes s on s.id=sc.scene_id where sc.actor_id =actors.id and s.star_rating > 0 and is_hidden=0) as scene_rating_average	
 	`)
 
-	tx.Limit(limit).
+	err := tx.Limit(limit).
 		Offset(offset).
-		Find(&out.Actors)
+		Find(&out.Actors).
+		Error
 
-	return out
+	return out, err
 }
 
 func (o *Actor) GetIfExist(id string) error {

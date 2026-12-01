@@ -34,20 +34,22 @@ type ListOutput struct {
 // Deps is the seam between the MCP layer and the rest of xbvr.
 // A nil field means the corresponding tool is not registered.
 type Deps struct {
-	ListScenes      SceneLister
-	GetSceneFilters SceneFiltersLister
-	SetSceneFlags   SceneFlagSetter
-	SetSceneRating  SceneRatingSetter
-	ListActors      ActorLister
-	GetActorFilters ActorFiltersLister
-	SetActorFlags   ActorFlagSetter
-	ListFiles       FileLister
-	MatchFile       FileMatcher
-	ListSites       SiteLister
-	ListVolumes     VolumeLister
-	ScanVolumes     VolumeScanner
-	ScrapSites      SiteScraper
-	Allow           func(tool string, readOnly bool) error
+	ListScenes       SceneLister
+	GetSceneFilters  SceneFiltersLister
+	SetSceneFlags    SceneFlagSetter
+	SetSceneRating   SceneRatingSetter
+	SetSceneTag      SceneTagSetter
+	BleveSearchScene SceneBleveSearcher
+	ListActors       ActorLister
+	GetActorFilters  ActorFiltersLister
+	SetActorFlags    ActorFlagSetter
+	ListFiles        FileLister
+	MatchFile        FileMatcher
+	ListSites        SiteLister
+	ListVolumes      VolumeLister
+	ScanVolumes      VolumeScanner
+	ScrapSites       SiteScraper
+	Allow            func(tool string, readOnly bool) error
 }
 
 func addTool[In, Out any](s *sdk.Server, d Deps, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {

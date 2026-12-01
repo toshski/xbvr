@@ -48,6 +48,20 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
 		}, setSceneRatingHandler(d))
 	}
+	if d.SetSceneTag != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "set_scene_tags",
+			Description: "adds or removes a tags from scenes",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false},
+		}, setSceneTagHandler(d))
+	}
+	if d.BleveSearchScene != nil {
+		addTool(s, d, &sdk.Tool{
+			Name:        "bleve_search_scenes",
+			Description: "Can a search scene linked to a stashdb scene with the stashdb url or search scenes with a Bleve query. Bleve search fields are title, id (scene_id), description, released (date), site, cast, duration (minutes), added (scene record added date)",
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
+		}, bleveSearchSceneHandler(d))
+	}
 
 }
 
@@ -258,6 +272,153 @@ func setSceneRatingHandler(d Deps) func(context.Context, *sdk.CallToolRequest, S
 		}
 		return nil, GenericResponse{Done: true, Returncode: ret, ResponseMsg: strings.Join(msg, ", ")}, nil
 	}
+}
+
+// set scene tags
+type SceneTagInput struct {
+	ID     int    `json:"id" jsonschema:"Scene, internal database id"`
+	Action string `json:"action" jsonschema:"add or remove"`
+	Tag    string `json:"tag" jsonschema:"tag name"`
+}
+type SceneTagInputList struct {
+	SceneTagUpdateRequests []SceneTagInput `json:"tag_updates" jsonschema:"List of scene ids and tag changes"`
+}
+type SceneTagSetter func(ctx context.Context, scene models.Scene, tags []string) (err error)
+
+func setSceneTagHandler(d Deps) func(context.Context, *sdk.CallToolRequest, SceneTagInputList) (*sdk.CallToolResult, GenericResponse, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in SceneTagInputList) (*sdk.CallToolResult, GenericResponse, error) {
+		ret := 1
+		var msg []string
+		//ProcessTagChanges
+		for _, r := range in.SceneTagUpdateRequests {
+
+			var apiRequest api.RequestSetSceneRating
+			apiRequest.Rating = 0
+			var scene models.Scene
+			err := scene.GetIfExistByPK(uint(r.ID))
+			if err != nil {
+				msg = append(msg, fmt.Sprintf("Error getting scene %v: %s", r.ID, err.Error()))
+				continue
+			}
+			names := TagNames(scene.Tags)
+			var warn string
+			if r.Action == "add" {
+				names, warn = AddTag(names, r.Tag)
+
+			}
+			if r.Action == "remove" {
+				names, warn = RemoveTag(names, r.Tag)
+
+			}
+			if warn != "" {
+				msg = append(msg, fmt.Sprintf("Warning Scene Id %v: %s", r.ID, warn))
+			}
+			e := d.SetSceneTag(ctx, scene, names)
+			if e != nil {
+				msg = append(msg, fmt.Sprintf("Updating scene Id %v: %s", r.ID, e.Error()))
+			}
+		}
+		return nil, GenericResponse{Done: true, Returncode: ret, ResponseMsg: strings.Join(msg, ", ")}, nil
+	}
+}
+
+type BleveSearchSceneInput struct {
+	Limit  *int     `json:"limit,omitempty" jsonschema:"Max scenes to return (default 99999, max 99999)"`
+	Offset *int     `json:"offset,omitempty" jsonschema:"Number of scenes to skip, for paging"`
+	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per scene. Defaults to a small set. id is always included."`
+	Query  string   `json:"query" jsonschema:"query string to pass to bleve search package or search stashdb with its scene url"`
+}
+
+type SceneBleveSearcher func(ctx context.Context, r BleveSearchSceneInput) (scenes []models.Scene, err error, total uint64)
+
+func bleveSearchSceneHandler(d Deps) func(context.Context, *sdk.CallToolRequest, BleveSearchSceneInput) (*sdk.CallToolResult, ListOutput, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, in BleveSearchSceneInput) (*sdk.CallToolResult, ListOutput, error) {
+		ca, _ := ctx.Value(ctxKey{}).(CalledAddr)
+		// Validate fields first so a bad request never reaches the database, also change the projection to include the search score.
+		searchProj := sceneProj
+		test := []string{"id", "title", "site", "_score"}
+		searchProj.SetDefaults(test)
+		fields, err := sceneProj.Resolve(in.Fields)
+		if err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
+		}
+		limit, offset := clampPaging(in.Limit, in.Offset)
+		in.Limit = &limit
+		in.Offset = &offset
+
+		scenes, err, total := d.BleveSearchScene(ctx, in)
+		if err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list scenes: %w", err)
+		}
+		switch {
+		case offset < 0:
+			offset = 0
+		case offset > len(scenes):
+			offset = len(scenes) // yields an empty slice rather than a panic
+		}
+		scenes = scenes[offset:]
+
+		for idx, scene := range scenes {
+			str := fmt.Sprintf(`{"dlState":"any","lists":[],"isAvailable":null,"isAccessible":null,"isHidden":false,"isWatched":null,"titleFilter":"%v","releaseMonth":"","cast":[],"sites":[],"tags":[],"cuepoint":[],"attributes":[],"volume":0,"sort":"release_desc"}`, scene.ID)
+			addr := base64.StdEncoding.EncodeToString([]byte(str))
+			scenes[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/?q=%s`, ca.Host, addr)
+		}
+
+		out := ListOutput{
+			Total:   int(total),
+			Offset:  offset,
+			Limit:   limit,
+			HasMore: uint64(offset+len(scenes)) < total,
+			Items:   sceneProj.ProjectAll(scenes, fields),
+		}
+		return nil, out, nil // SDK fills in text + structured content from out
+	}
+}
+
+// TagNames converts []models.Tag to a slice of tag names.
+func TagNames(tags []models.Tag) []string {
+	names := make([]string, 0, len(tags))
+	for _, t := range tags {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
+// AddTag appends name. If it is already present the slice is returned
+// unchanged along with a warning.
+func AddTag(names []string, name string) ([]string, string) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return names, "tag name is empty"
+	}
+	for _, n := range names {
+		if n == name {
+			return names, fmt.Sprintf("tag %q is already on this scene", name)
+		}
+	}
+	return append(names, name), ""
+}
+
+// RemoveTag removes name. If it is not present the slice is returned
+// unchanged along with a warning.
+func RemoveTag(names []string, name string) ([]string, string) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return names, "tag name is empty"
+	}
+	out := make([]string, 0, len(names))
+	found := false
+	for _, n := range names {
+		if n == name {
+			found = true
+			continue
+		}
+		out = append(out, n)
+	}
+	if !found {
+		return names, fmt.Sprintf("tag %q is not on this scene", name)
+	}
+	return out, ""
 }
 
 // nonNil makes nil slices marshal as [] instead of null, which would fail

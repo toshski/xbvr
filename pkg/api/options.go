@@ -424,9 +424,10 @@ func (i ConfigResource) toggleSiteField(req *restful.Request, resp *restful.Resp
 }
 
 func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Response, db *gorm.DB) {
-	resp.WriteHeaderAndEntity(http.StatusOK, ListSitesWithDB(db))
+	r, _ := ListSitesWithDB(db)
+	resp.WriteHeaderAndEntity(http.StatusOK, r)
 }
-func ListSitesWithDB(db *gorm.DB) []models.Site {
+func ListSitesWithDB(db *gorm.DB) ([]models.Site, error) {
 	if db == nil {
 		db, _ = models.GetDB()
 		defer db.Close()
@@ -445,7 +446,7 @@ func ListSitesWithDB(db *gorm.DB) []models.Site {
 		Count     int
 	}
 	var sceneCounts []SceneCount
-	db.Model(&models.Scene{}).Select("scraper_id, count(*) as count").Group("scraper_id").Scan(&sceneCounts)
+	err := db.Model(&models.Scene{}).Select("scraper_id, count(*) as count").Group("scraper_id").Scan(&sceneCounts).Error
 
 	// Build a map for fast lookup
 	countMap := make(map[string]int)
@@ -464,7 +465,7 @@ func ListSitesWithDB(db *gorm.DB) []models.Site {
 		sites[idx].HasScraper = scraperSet[site.ID]
 		sites[idx].SceneCount = countMap[site.ID]
 	}
-	return sites
+	return sites, err
 }
 
 func (i ConfigResource) siteMatchParams(req *restful.Request, resp *restful.Response) {
@@ -622,18 +623,19 @@ func (i ConfigResource) saveOptionsDeoVR(req *restful.Request, resp *restful.Res
 }
 
 func (i ConfigResource) listStorage(req *restful.Request, resp *restful.Response) {
-	resp.WriteHeaderAndEntity(http.StatusOK, ListStorage())
+	r, _ := ListStorage()
+	resp.WriteHeaderAndEntity(http.StatusOK, r)
 }
-func ListStorage() GetStorageResponse {
+func ListStorage() (GetStorageResponse, error) {
 	db, _ := models.GetDB()
 	defer db.Close()
 
 	var vol []models.Volume
-	db.Raw(`select id, path, last_scan,is_available, is_enabled, type,
+	err := db.Raw(`select id, path, last_scan,is_available, is_enabled, type,
        	(select count(*) from files where files.volume_id = volumes.id) as file_count,
 		(select count(*) from files where files.volume_id = volumes.id and files.scene_id = 0) as unmatched_count,
        	(select sum(files.size) from files where files.volume_id = volumes.id) as total_size
-		from volumes order by last_scan desc;`).Scan(&vol)
+		from volumes order by last_scan desc;`).Scan(&vol).Error
 
 	var out GetStorageResponse
 	out.Volumes = vol
@@ -647,7 +649,7 @@ func ListStorage() GetStorageResponse {
 	}
 	out.ForbiddenVideoExt = config.ForbiddenVideoExtensions
 	out.DefaultVideoExt = config.DefaultVideoExtensions
-	return out
+	return out, err
 }
 
 func (i ConfigResource) addStorage(req *restful.Request, resp *restful.Response) {

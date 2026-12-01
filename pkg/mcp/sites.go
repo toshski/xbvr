@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -44,6 +45,9 @@ func listSitesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListSi
 		limit, offset := clampPaging(in.Limit, in.Offset)
 
 		total, siteList, err := d.ListSites(ctx)
+		if err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list sites: %w", err)
+		}
 		// filter the list
 		if in.Id != "" || in.Name != "" {
 			var newList []models.Site

@@ -96,9 +96,10 @@ func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
 		log.Error(err)
 		return
 	}
-	resp.WriteHeaderAndEntity(http.StatusOK, ListFiles(r))
+	fileList, _ := ListFiles(r)
+	resp.WriteHeaderAndEntity(http.StatusOK, fileList)
 }
-func ListFiles(r RequestFileList) []models.File {
+func ListFiles(r RequestFileList) ([]models.File, error) {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -249,9 +250,9 @@ func ListFiles(r RequestFileList) []models.File {
 		tx = tx.Where("files.updated_at < ?", next)
 	}
 
-	tx.Find(&files)
+	err := tx.Find(&files).Error
 
-	return files
+	return files, err
 }
 func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
 	var r RequestMatchFile
