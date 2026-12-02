@@ -1190,7 +1190,7 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.Order("added_date desc")
 	case "added_asc":
 		tx = tx.Order("added_date asc")
-	case "release_desc", "":
+	case "release_desc", "release_date_desc", "":
 		tx = tx.Order("release_date desc")
 	case "release_asc":
 		tx = tx.Order("release_date asc")
