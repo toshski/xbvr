@@ -23,9 +23,10 @@ func registerPlaylistTools(s *sdk.Server, d Deps) {
 	}
 }
 
-type PlaylistLister func(ctx context.Context) (playlists []models.Playlist, err error)
+type PlaylistLister func(ctx context.Context, playlisttype string) (playlists []models.Playlist, err error)
 type ListPlaylistInput struct {
-	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per playlist. Defaults to a small set. id is always included."`
+	Fields       []string `json:"fields,omitempty" jsonschema:"Fields to return per playlist. Defaults to a small set. id is always included."`
+	PlaylistType string   `json:"playlistType,omitempty" jsonschema:"scene or actor, default scene"`
 }
 
 // ---- Handlers ----
@@ -38,7 +39,7 @@ func listPlaylistHandler(d Deps) func(context.Context, *sdk.CallToolRequest, Lis
 			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, err
 		}
 
-		playlistLists, err := d.ListPlaylists(ctx)
+		playlistLists, err := d.ListPlaylists(ctx, in.PlaylistType)
 		if err != nil {
 			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list playlists: %w", err)
 		}
