@@ -17,6 +17,7 @@ const defaultFilterState = {
   isAccessible: true,
   isHidden: false,
   isWatched: null,
+  titleFilter: '',
   releaseMonth: '',
   cast: [],
   sites: [],

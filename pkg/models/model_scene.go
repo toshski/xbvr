@@ -662,6 +662,7 @@ type RequestSceneList struct {
 	IsAvailable  optional.Bool     `json:"isAvailable"`
 	IsAccessible optional.Bool     `json:"isAccessible"`
 	IsWatched    optional.Bool     `json:"isWatched"`
+	TitleFilter  optional.String   `json:"titleFilter"`
 	Lists        []optional.String `json:"lists"`
 	Sites        []optional.String `json:"sites"`
 	Tags         []optional.String `json:"tags"`
@@ -774,6 +775,22 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 
 	if r.IsWatched.Present() {
 		tx = tx.Where("is_watched = ?", r.IsWatched.OrElse(true))
+	}
+
+	if r.TitleFilter.OrElse("") != "" {
+		filter := r.TitleFilter.OrElse("")
+		filter = strings.ReplaceAll(strings.ToLower(filter), "https://stashdb.org/scenes/", "")
+		if strings.Count(filter, "-") == 4 && len(filter) == 36 {
+			tx = tx.Where("(select count(*) from external_reference_links erl_af where erl_af.internal_db_id = scenes.id and erl_af.internal_table ='scenes' and erl_af.external_source = 'stashdb scene' and erl_af.external_id = ?) > 0", filter)
+		} else {
+			id, err := strconv.Atoi(filter)
+			if err == nil {
+				tx = tx.Where("scenes.id = ?", id)
+			} else {
+				tx = tx.Where("scenes.title like ? or scenes.scene_id = ?", "%"+filter+"%", filter)
+			}
+		}
+
 	}
 
 	if r.Volume.Present() && r.Volume.OrElse(0) != 0 {

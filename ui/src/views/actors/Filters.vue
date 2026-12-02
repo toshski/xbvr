@@ -22,7 +22,9 @@
     </div>
 
     <div class="is-divider" data-content="Sorting"></div>
-
+      <b-field :label="$t('Filter Actor')" label-position="on-border">
+        <b-input v-model="actorFilter" placeholder="Name, Alias, Stash Id or Internal db Id" @input="debouncedSearch" custom-class="field-extra"/>
+      </b-field>
     <b-field :label="$t('Sort by')" label-position="on-border" :addons="true" class="field-extra">
       <div class="control is-expanded">
         <div class="select is-fullwidth">
@@ -169,6 +171,15 @@
 import SavedSearch from './SavedSearch'
 import ky from 'ky'
 
+function debounce(func, wait) {
+  let timeout;
+  
+  return function(...args) {
+    const context = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(context, args), wait);
+  };
+}
 export default {
   name: 'Filters',
   components: { SavedSearch },
@@ -184,6 +195,9 @@ export default {
       filteredAttributes: [],
     }
   },
+  created() {
+    this.debouncedSearch = debounce(this.setActorFilter, 750); // 750ms delay
+  },
   methods: {
     reloadList () {
       this.$router.push({
@@ -192,6 +206,10 @@ export default {
           q: this.$store.getters['actorList/filterQueryParams']
         }
       })
+    },
+    setActorFilter(){      
+      this.$store.state.actorList.filters.titleFilter = this.titleFilter
+      this.reloadList()
     },
     getFilteredCast (text) {
       // Load cast matching at the start 
@@ -475,7 +493,15 @@ export default {
         this.reloadList()
       }
     },
-    disableNewAkaGroup() {
+    actorFilter: {
+      get () {
+        return this.$store.state.actorList.filters.actorFilter
+      },
+      set (value) {
+        this.$store.state.actorList.filters.actorFilter = value
+      }
+ 
+    },    disableNewAkaGroup() {
       let akaCastCnt = 0
       let actorCnt = 0       
  
