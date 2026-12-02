@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -48,6 +49,7 @@ func registerActorTools(s *sdk.Server, d Deps) {
 type ActorLister func(ctx context.Context, req models.RequestActorList) (total int, actors []models.Actor, err error)
 
 type ListActorInput struct {
+	// ensure tag names match the same field in models.RequestSceneList
 	Fields []string `json:"fields,omitempty" jsonschema:"Fields to return per actor. Defaults to a small set."`
 
 	DlState         string   `json:"dlState,omitempty" jsonschema:"specify available"`
@@ -74,6 +76,7 @@ type ListActorInput struct {
 	MaxSceneRating  *float64 `json:"max_scene_rating,omitempty" jsonschema:"maximum average scene rating for the actor"`
 	Sort            string   `json:"sort,omitempty" jsonschema:"builtin sorts name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg actors. Preload/Related table columns cannot be used in the FilterSQL"`
+	Playlist        string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist search params"`
 	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Actors added on or after this date, YYYY-MM-DD"`
 	DateCreatedTo   string   `json:"dateCreatedTo,omitempty" jsonschema:"Actors added on or before this date, YYYY-MM-DD"`
 	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Actors modified on or after this date, YYYY-MM-DD"`
@@ -96,15 +99,27 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 		}
 
 		limit, offset := clampPaging(in.Limit, in.Offset)
+		playlistParams := "{}"
+		if in.Playlist != "" {
+			var playlist models.Playlist
+			err = playlist.GetByName(in.Playlist)
+			if err != nil {
+				return nil,
+					ListOutput{Total: 0, Offset: 0, HasMore: false},
+					errors.New(fmt.Sprintf("error getting playlist %s: %s", in.Playlist, err.Error()))
+			}
+			playlistParams = playlist.SearchParams
+		}
 
-		total, actors, err := d.ListActors(ctx, toActorRequest(in, limit, offset))
+		request, err := toActorRequest(in, playlistParams, limit, offset)
+		total, actors, err := d.ListActors(ctx, request)
 		if err != nil {
 			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list actor: %w", err)
 		}
 		for idx, actor := range actors {
 			str := fmt.Sprintf(`{"dlState":"Any","lists":[],"cast":[],"sites":[],"tags":[],"attributes":[],"actorFilter":"%v","jumpTo":"","min_age":18,"max_age":100,"min_height":120,"max_height":220,"min_weight":25,"max_weight":150,"min_count":0,"max_count":150,"min_avail":0,"max_avail":150,"min_rating":0,"max_rating":5,"min_scene_rating":0,"max_scene_rating":5,"sort":"name_asc","cuepoint":[],"isAccessible":null,"isAvailable":null,"isWatched":null,"limit":null,"offset":null,"releaseMonth":null,"volume":0}`, actor.ID)
 			addr := base64.StdEncoding.EncodeToString([]byte(str))
-			actors[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/actors?q=%s`, ca.Host, addr)
+			actors[idx].XBVRUrl = fmt.Sprintf(`%s/ui/#/actors?q=%s`, getXbvrUrl(ca.Host), addr)
 		}
 
 		out := ListOutput{
@@ -118,7 +133,15 @@ func listActorHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListAc
 	}
 }
 
-func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorList {
+func toActorRequest(in ListActorInput, playlist string, limit, offset int) (models.RequestActorList, error) {
+	if strings.TrimSpace(playlist) != "" {
+		var pl ListActorInput
+		if err := json.Unmarshal([]byte(playlist), &pl); err != nil {
+			return models.RequestActorList{}, fmt.Errorf("invalid playlist JSON: %w", err)
+		}
+		in = mergeActorPlaylist(in, pl)
+	}
+
 	r := models.RequestActorList{
 		Limit:           optional.NewInt(limit),
 		Offset:          optional.NewInt(offset),
@@ -150,8 +173,45 @@ func toActorRequest(in ListActorInput, limit, offset int) models.RequestActorLis
 		DateUpdatedTo:   optStr(in.DateUpdatedTo),
 	}
 
-	return r
+	r.Limit.Set(limit)
+	r.Offset.Set(offset)
+	return r, nil
 }
+
+// mergeScenePlaylist returns in with any unset fields filled from the playlist.
+func mergeActorPlaylist(in, pl ListActorInput) ListActorInput {
+	return ListActorInput{
+		DlState:         pickStr(in.DlState, pl.DlState),
+		Sort:            pickStr(in.Sort, pl.Sort),
+		JumpTo:          pickStr(in.JumpTo, pl.JumpTo),
+		FilterSQL:       pickStr(in.FilterSQL, pl.FilterSQL),
+		DateCreatedFrom: pickStr(in.DateCreatedFrom, pl.DateCreatedFrom),
+		DateCreatedTo:   pickStr(in.DateCreatedTo, pl.DateCreatedTo),
+		DateUpdatedFrom: pickStr(in.DateUpdatedFrom, pl.DateUpdatedFrom),
+		DateUpdatedTo:   pickStr(in.DateUpdatedTo, pl.DateUpdatedTo),
+
+		MinAge:         pickPtr(in.MinAge, pl.MinAge),
+		MaxAge:         pickPtr(in.MaxAge, pl.MaxAge),
+		MinHeight:      pickPtr(in.MinHeight, pl.MinHeight),
+		MaxHeight:      pickPtr(in.MaxHeight, pl.MaxHeight),
+		MinWeight:      pickPtr(in.MinWeight, pl.MinWeight),
+		MaxWeight:      pickPtr(in.MaxWeight, pl.MaxWeight),
+		MinCount:       pickPtr(in.MinCount, pl.MinCount),
+		MaxCount:       pickPtr(in.MaxCount, pl.MaxCount),
+		MinAvail:       pickPtr(in.MinAvail, pl.MinAvail),
+		MaxAvail:       pickPtr(in.MaxAvail, pl.MaxAvail),
+		MinRating:      pickPtr(in.MinRating, pl.MinRating),
+		MaxRating:      pickPtr(in.MaxRating, pl.MaxRating),
+		MinSceneRating: pickPtr(in.MinSceneRating, pl.MinSceneRating),
+		MaxSceneRating: pickPtr(in.MaxSceneRating, pl.MaxSceneRating),
+
+		Lists:      pickSlice(in.Lists, pl.Lists),
+		Sites:      pickSlice(in.Sites, pl.Sites),
+		Cast:       pickSlice(in.Cast, pl.Cast),
+		Attributes: pickSlice(in.Attributes, pl.Attributes),
+	}
+}
+
 func validateActorDates(in ListActorInput) error {
 	return errors.Join(
 		checkDateRange("dateCreatedFrom", in.DateCreatedFrom, "dateCreatedTo", in.DateCreatedTo),

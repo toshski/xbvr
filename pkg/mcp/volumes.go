@@ -44,11 +44,8 @@ func listVolumeHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListV
 			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list volumes: %w", err)
 		}
 		out := ListOutput{
-			Total:   total,
-			Offset:  0,
-			Limit:   defaultLimit,
-			HasMore: false,
-			Items:   volumeProj.ProjectAll(volumeList, fields),
+			Total: total,
+			Items: volumeProj.ProjectAll(volumeList, fields),
 		}
 		return nil, out, nil // SDK fills in text + structured content from out
 	}

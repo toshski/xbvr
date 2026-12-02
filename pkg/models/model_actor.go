@@ -82,7 +82,7 @@ type RequestActorList struct {
 	Sort            optional.String   `json:"sort"`
 	FilterSQL       optional.String   `json:"filterSql"`
 	DateCreatedFrom optional.String   `json:"dateCreatedFrom"`
-	DatedCreatedTo  optional.String   `json:"datedCreatedTo"`
+	DatedCreatedTo  optional.String   `json:"dateserveCreatedTo"`
 	DateUpdatedFrom optional.String   `json:"dateUpdatedFrom"`
 	DateUpdatedTo   optional.String   `json:"dateUpdatedTo"`
 }

@@ -69,6 +69,7 @@ type ObjectConfig struct {
 		McpReadOnly                  bool      `default:"true" json:"mcpReadOnly"`
 		McpDisabledTools             string    `default:"" json:"mcpDisabledTools"`
 		McpUpdateTools               string    `default:"match_file" json:"mcpUpdateTools"`
+		McpAlternateUrl              string    `default:"" json:"mcpAlternateUrl"`
 		IgnoreReleasedBefore         time.Time `json:"ignoreReleasedBefore"`
 	} `json:"advanced"`
 	Funscripts struct {

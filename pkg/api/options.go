@@ -84,6 +84,7 @@ type RequestSaveOptionsAdvanced struct {
 	McpReadOnly                  bool      `json:"mcpReadOnly"`
 	McpDisabledTools             string    `json:"mcpDisabledTools"`
 	McpUpdateTools               string    `json:"mcpUpdateTools"`
+	McpAlternateUrl              string    `json:"mcpAlternateUrl"`
 }
 
 type RequestSaveOptionsFunscripts struct {
@@ -568,6 +569,7 @@ func (i ConfigResource) saveOptionsAdvanced(req *restful.Request, resp *restful.
 	config.Config.Advanced.McpEnabledStatus = r.McpEnabledStatus
 	config.Config.Advanced.McpReadOnly = r.McpReadOnly
 	config.Config.Advanced.McpDisabledTools = r.McpDisabledTools
+	config.Config.Advanced.McpAlternateUrl = r.McpAlternateUrl
 	config.SaveConfig()
 
 	resp.WriteHeaderAndEntity(http.StatusOK, r)

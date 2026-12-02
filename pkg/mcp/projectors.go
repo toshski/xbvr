@@ -22,6 +22,12 @@ var siteProj = NewProjector[models.Site](
 	WithDefaults[models.Site]("id", "name"),
 	WithDeny[models.Site]("is_builtin", "matching_params"),
 )
+
+var playlistProj = NewProjector[models.Playlist](
+	WithDefaults[models.Playlist]("id", "name", "playlist_type"),
+	WithDeny[models.Playlist]("ordering", "is_smart"),
+)
+
 var castRefProj = NewProjector[models.Actor](
 	WithDefaults[models.Actor]("id", "name"),
 	WithDeny[models.Actor]("scenes", "aka_groups", "image_url", "image_arr", "biography", "urls", "tattoos", "piercings"), // deny what you never want via this path

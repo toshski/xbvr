@@ -101,6 +101,11 @@ func setMcpDeps() mcp.Deps {
 			go tasks.Scrape(siteId, "", "")
 			return nil
 		},
+		ListPlaylists: func(ctx context.Context) ([]models.Playlist, error) {
+			log.Infof("MCP list_Playlist: ")
+			res := api.ListPlaylists("")
+			return res, nil
+		},
 		Allow: func(tool string, readOnly bool) error {
 			a := config.Config.Advanced
 			if !readOnly && a.McpReadOnly {

@@ -676,7 +676,7 @@ type RequestSceneList struct {
 	DateReleasedFrom optional.String   `json:"dateReleasedFrom"`
 	DateReleasedTo   optional.String   `json:"dateTo"`
 	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
-	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
+	DatedCreatedTo   optional.String   `json:"dateCreatedTo"`
 	DateUpdatedFrom  optional.String   `json:"dateUpdatedFrom"`
 	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }

@@ -23,12 +23,12 @@ const (
 
 // ListOutput is shared by all list-style tools.
 type ListOutput struct {
-	Total       int              `json:"total"`
-	Offset      int              `json:"offset"`
-	Limit       int              `json:"limit"`
-	HasMore     bool             `json:"has_more"`
-	Items       []map[string]any `json:"items"`
-	ResponseMsg string           `json:"response_msg"`
+	Total       int              `json:"total,omitempty"`
+	Offset      int              `json:"offset,omitempty"`
+	Limit       int              `json:"limit,omitempty"`
+	HasMore     bool             `json:"has_more,omitempty"`
+	Items       []map[string]any `json:"items,omitempty"`
+	ResponseMsg string           `json:"response_msg,omitempty"`
 }
 
 // Deps is the seam between the MCP layer and the rest of xbvr.
@@ -49,7 +49,9 @@ type Deps struct {
 	ListVolumes      VolumeLister
 	ScanVolumes      VolumeScanner
 	ScrapSites       SiteScraper
-	Allow            func(tool string, readOnly bool) error
+	ListPlaylists    PlaylistLister
+
+	Allow func(tool string, readOnly bool) error
 }
 
 func addTool[In, Out any](s *sdk.Server, d Deps, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
@@ -92,6 +94,7 @@ func New(d Deps) *sdk.Server {
 	registerSiteTools(s, d)
 	registerTaskTools(s, d)
 	registerVolumeTools(s, d)
+	registerPlaylistTools(s, d)
 	return s
 }
 
@@ -155,7 +158,12 @@ func withCalledAddr(next http.Handler) http.Handler {
 }
 
 // ---- Helpers ----
-
+func getXbvrUrl(defaultHost string) string {
+	if config.Config.Advanced.McpAlternateUrl != "" {
+		return strings.Trim(config.Config.Advanced.McpAlternateUrl, "/")
+	}
+	return fmt.Sprintf(defaultHost)
+}
 func clampPaging(limit, offset *int) (int, int) {
 	l, o := defaultLimit, 0
 	if limit != nil {
@@ -259,4 +267,27 @@ func checkDateRange(fromName, from, toName, to string) error {
 		return fmt.Errorf("%s (%s) must not be after %s (%s)", fromName, from, toName, to)
 	}
 	return nil
+}
+
+// common routines for merging playlists
+// "Unset" means: empty string, empty slice, or nil pointer.
+func pickStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func pickSlice(a, b []string) []string {
+	if len(a) > 0 {
+		return a
+	}
+	return b
+}
+
+func pickPtr[T any](a, b *T) *T {
+	if a != nil {
+		return a
+	}
+	return b
 }

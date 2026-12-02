@@ -19,6 +19,7 @@ const state = {
     mcpReadOnly: true,
     mcpDisabledTools: '',
 		mcpUpdateTools:'',
+    mcpAlternateUrl:'',
   }
 }
 
@@ -51,6 +52,7 @@ const actions = {
         state.advanced.mcpReadOnly = data.config.advanced.mcpReadOnly
         state.advanced.mcpDisabledTools=data.config.advanced.mcpDisabledTools
         state.advanced.mcpUpdateTools=data.config.advanced.mcpUpdateTools
+        state.advanced.mcpAlternateUrl=data.config.advanced.mcpAlternateUrl
         state.loading = false
       })
   },
@@ -74,6 +76,7 @@ const actions = {
         state.advanced.mcpEnabledStatus = data.mcpEnabledStatus
         state.advanced.mcpReadOnly = data.mcpReadOnly
         state.advanced.mcpDisabledTools=data.mcpDisabledTools        
+        state.advanced.mcpAlternateUrl=data.mcpAlternateUrl
         state.loading = false
       })
   }

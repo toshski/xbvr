@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -67,13 +68,14 @@ func registerSceneTools(s *sdk.Server, d Deps) {
 
 type SceneLister func(ctx context.Context, req models.RequestSceneList) (total int, scenes []models.Scene, err error)
 type ListScenesInput struct {
+	// ensure tag names match the same field in models.RequestSceneList
 	Limit            *int     `json:"limit,omitempty" jsonschema:"Max scenes to return (default 99999, max 99999)"`
 	Offset           *int     `json:"offset,omitempty" jsonschema:"Number of scenes to skip, for paging"`
 	Fields           []string `json:"fields,omitempty" jsonschema:"Fields to return per scene. Defaults to a small set. id is always included."`
-	DlState          string   `json:"dl_state,omitempty" jsonschema:"any(excluding hidden), available(IsAvailable and IsAccessible not hidden), downloaded(IsAvailable not hidden), missing(not IsAvailable and not hidden), hidden"`
-	IsAvailable      *bool    `json:"is_available,omitempty" jsonschema:"Only scenes with a matched file"`
-	IsAccessible     *bool    `json:"is_accessible,omitempty" jsonschema:"Only scenes whose file is currently reachable"`
-	IsWatched        *bool    `json:"is_watched,omitempty" jsonschema:"Filter by watched state"`
+	DlState          string   `json:"dlState,omitempty" jsonschema:"any(excluding hidden), available(IsAvailable and IsAccessible not hidden), downloaded(IsAvailable not hidden), missing(not IsAvailable and not hidden), hidden"`
+	IsAvailable      *bool    `json:"isAvailable,omitempty" jsonschema:"Only scenes with a matched file"`
+	IsAccessible     *bool    `json:"isAccessible,omitempty" jsonschema:"Only scenes whose file is currently reachable"`
+	IsWatched        *bool    `json:"isWatched,omitempty" jsonschema:"Filter by watched state"`
 	Lists            []string `json:"lists,omitempty" jsonschema:"List names, e.g. favourite, watchlist"` // TODO: confirm values
 	Sites            []string `json:"sites,omitempty" jsonschema:"Site names"`
 	Tags             []string `json:"tags,omitempty" jsonschema:"Tag names"`
@@ -81,7 +83,8 @@ type ListScenesInput struct {
 	Cuepoint         []string `json:"cuepoint,omitempty" jsonschema:"Cuepoint filters"`
 	Attributes       []string `json:"attributes,omitempty" jsonschema:"Attribute filters"`
 	Volume           *int     `json:"volume,omitempty" jsonschema:"Volume ID"`
-	ReleaseMonth     string   `json:"release_month,omitempty" jsonschema:"Release month, YYYY-MM"`
+	ReleaseMonth     string   `json:"dateTo,omitempty" jsonschema:"Release month, YYYY-MM"`
+	Playlist         string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist search params"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"builtin sorts added_desc,added_asc,release_descrelease_asc,title_desc,total_file_size_desc,total_file_size_asc,total_watch_time_desc,total_watch_time_asc,rating_desc,rating_asc,last_opened_desc,last_opened_asc,scene_added_desc,scene_updated_asc,scene_updated_desc,last_ocount_desc,ocount_desc,script_published_desc,scene_id_desc,site_asc,random,alt_src_desc,studio_downloads_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg scenes. Preload/Related table columns cannot be used in the FilterSQL"`
 	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Scenes released on or after this date, YYYY-MM-DD"`
@@ -105,14 +108,30 @@ func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListS
 		}
 		limit, offset := clampPaging(in.Limit, in.Offset)
 
-		total, scenes, err := d.ListScenes(ctx, toSceneRequest(in, limit, offset))
+		playlistParams := "{}"
+		if in.Playlist != "" {
+			var playlist models.Playlist
+			err = playlist.GetByName(in.Playlist)
+			if err != nil {
+				return nil,
+					ListOutput{Total: 0, Offset: 0, HasMore: false},
+					errors.New(fmt.Sprintf("error getting playlist %s: %s", in.Playlist, err.Error()))
+			}
+			playlistParams = playlist.SearchParams
+		}
+		request, err := toSceneRequest(in, playlistParams, limit, offset)
+		if err := validateSceneDates(in); err != nil {
+			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false, ResponseMsg: err.Error()}, err
+		}
+
+		total, scenes, err := d.ListScenes(ctx, request)
 		if err != nil {
 			return nil, ListOutput{Total: 0, Offset: 0, HasMore: false}, fmt.Errorf("list scenes: %w", err)
 		}
 		for idx, scene := range scenes {
 			str := fmt.Sprintf(`{"dlState":"any","lists":[],"isAvailable":null,"isAccessible":null,"isHidden":false,"isWatched":null,"titleFilter":"%v","releaseMonth":"","cast":[],"sites":[],"tags":[],"cuepoint":[],"attributes":[],"volume":0,"sort":"release_desc"}`, scene.ID)
 			addr := base64.StdEncoding.EncodeToString([]byte(str))
-			scenes[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/?q=%s`, ca.Host, addr)
+			scenes[idx].XBVRUrl = fmt.Sprintf(`%s/ui/#/?q=%s`, getXbvrUrl(ca.Host), addr)
 		}
 
 		out := ListOutput{
@@ -126,7 +145,15 @@ func listScenesHandler(d Deps) func(context.Context, *sdk.CallToolRequest, ListS
 	}
 }
 
-func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneList {
+func toSceneRequest(in ListScenesInput, playlist string, limit, offset int) (models.RequestSceneList, error) {
+	if strings.TrimSpace(playlist) != "" {
+		var pl ListScenesInput
+		if err := json.Unmarshal([]byte(playlist), &pl); err != nil {
+			return models.RequestSceneList{}, fmt.Errorf("invalid playlist JSON: %w", err)
+		}
+		in = mergeScenePlaylist(in, pl)
+	}
+
 	r := models.RequestSceneList{
 		Limit:            optional.NewInt(limit),
 		Offset:           optional.NewInt(offset),
@@ -153,8 +180,39 @@ func toSceneRequest(in ListScenesInput, limit, offset int) models.RequestSceneLi
 	if in.Volume != nil {
 		r.Volume = optional.NewInt(*in.Volume)
 	}
-	return r
+	r.Limit.Set(limit)
+	r.Offset.Set(offset)
+	return r, nil
 }
+
+// mergeScenePlaylist returns in with any unset fields filled from the playlist.
+func mergeScenePlaylist(in, pl ListScenesInput) ListScenesInput {
+	return ListScenesInput{
+		DlState:          pickStr(in.DlState, pl.DlState),
+		ReleaseMonth:     pickStr(in.ReleaseMonth, pl.ReleaseMonth),
+		Sort:             pickStr(in.Sort, pl.Sort),
+		FilterSQL:        pickStr(in.FilterSQL, pl.FilterSQL),
+		DateReleasedFrom: pickStr(in.DateReleasedFrom, pl.DateReleasedFrom),
+		DateReleasedTo:   pickStr(in.DateReleasedTo, pl.DateReleasedTo),
+		DateCreatedFrom:  pickStr(in.DateCreatedFrom, pl.DateCreatedFrom),
+		DateCreatedTo:    pickStr(in.DateCreatedTo, pl.DateCreatedTo),
+		DateUpdatedFrom:  pickStr(in.DateUpdatedFrom, pl.DateUpdatedFrom),
+		DateUpdatedTo:    pickStr(in.DateUpdatedTo, pl.DateUpdatedTo),
+
+		Lists:      pickSlice(in.Lists, pl.Lists),
+		Sites:      pickSlice(in.Sites, pl.Sites),
+		Tags:       pickSlice(in.Tags, pl.Tags),
+		Cast:       pickSlice(in.Cast, pl.Cast),
+		Cuepoint:   pickSlice(in.Cuepoint, pl.Cuepoint),
+		Attributes: pickSlice(in.Attributes, pl.Attributes),
+
+		IsAvailable:  pickPtr(in.IsAvailable, pl.IsAvailable),
+		IsAccessible: pickPtr(in.IsAccessible, pl.IsAccessible),
+		IsWatched:    pickPtr(in.IsWatched, pl.IsWatched),
+		Volume:       pickPtr(in.Volume, pl.Volume),
+	}
+}
+
 func validateSceneDates(in ListScenesInput) error {
 	return errors.Join(
 		checkDateRange("dateReleasedFrom", in.DateReleasedFrom, "dateReleasedTo", in.DateReleasedTo),
@@ -361,7 +419,7 @@ func bleveSearchSceneHandler(d Deps) func(context.Context, *sdk.CallToolRequest,
 		for idx, scene := range scenes {
 			str := fmt.Sprintf(`{"dlState":"any","lists":[],"isAvailable":null,"isAccessible":null,"isHidden":false,"isWatched":null,"titleFilter":"%v","releaseMonth":"","cast":[],"sites":[],"tags":[],"cuepoint":[],"attributes":[],"volume":0,"sort":"release_desc"}`, scene.ID)
 			addr := base64.StdEncoding.EncodeToString([]byte(str))
-			scenes[idx].XBVRUrl = fmt.Sprintf(`http://%s/ui/#/?q=%s`, ca.Host, addr)
+			scenes[idx].XBVRUrl = fmt.Sprintf(`%s/ui/#/?q=%s`, getXbvrUrl(ca.Host), addr)
 		}
 
 		out := ListOutput{
