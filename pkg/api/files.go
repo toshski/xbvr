@@ -28,13 +28,20 @@ type RequestUnmatchFile struct {
 }
 
 type RequestFileList struct {
-	State       optional.String   `json:"state"`
-	CreatedDate []optional.String `json:"createdDate"`
-	Sort        optional.String   `json:"sort"`
-	Resolutions []optional.String `json:"resolutions"`
-	Framerates  []optional.String `json:"framerates"`
-	Bitrates    []optional.String `json:"bitrates"`
-	Filename    optional.String   `json:"filename"`
+	State            optional.String   `json:"state"`
+	CreatedDate      []optional.String `json:"createdDate"`
+	Sort             optional.String   `json:"sort"`
+	Resolutions      []optional.String `json:"resolutions"`
+	Framerates       []optional.String `json:"framerates"`
+	Bitrates         []optional.String `json:"bitrates"`
+	Filename         optional.String   `json:"filename"`
+	FilterSQL        optional.String   `json:"filterSql"`
+	DateReleasedFrom optional.String   `json:"dateReleasedFrom"`
+	DateReleasedTo   optional.String   `json:"dateTo"`
+	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo   optional.String   `json:"datedCreatedTo"`
+	DateUpdatedFrom  optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }
 
 type FilesResource struct{}
@@ -83,19 +90,25 @@ func (i FilesResource) getFile(req *restful.Request, resp *restful.Response) {
 }
 
 func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	var r RequestFileList
 	err := req.ReadEntity(&r)
 	if err != nil {
 		log.Error(err)
 		return
 	}
+	fileList, _ := ListFiles(r)
+	resp.WriteHeaderAndEntity(http.StatusOK, fileList)
+}
+func ListFiles(r RequestFileList) ([]models.File, error) {
+	db, _ := models.GetDB()
+	defer db.Close()
 
 	var files []models.File
 	tx := db.Model(&files)
 
+	if r.FilterSQL.Present() {
+		tx = tx.Where(r.FilterSQL.OrElse(""))
+	}
 	// State
 	switch r.State.OrElse("") {
 	case "matched":
@@ -178,7 +191,7 @@ func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
 
 	// Sorting
 	switch r.Sort.OrElse("") {
-	case "filename_asc":
+	case "filename_asc", "":
 		tx = tx.Order("filename asc")
 	case "filename_desc":
 		tx = tx.Order("filename desc")
@@ -210,30 +223,57 @@ func (i FilesResource) listFiles(req *restful.Request, resp *restful.Response) {
 		tx = tx.Order("video_avg_frame_rate_val asc")
 	case "video_avgfps_val_desc":
 		tx = tx.Order("video_avg_frame_rate_val desc")
+	default:
+		tx = tx.Order(r.Sort.OrElse(""))
 	}
 
-	tx.Find(&files)
+	nextDay := func(s string) (string, error) {
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			return "", err
+		}
+		return t.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, files)
+	if r.DateCreatedFrom.Present() {
+		tx = tx.Where("files.created_at >= ?", r.DateCreatedFrom.OrElse(""))
+	}
+	if r.DatedCreatedTo.Present() {
+		next, _ := nextDay(r.DatedCreatedTo.OrElse(""))
+		tx = tx.Where("files.created_at < ?", next)
+	}
+	if r.DateUpdatedFrom.Present() {
+		tx = tx.Where("files.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
+	}
+	if r.DateUpdatedTo.Present() {
+		next, _ := nextDay(r.DateUpdatedTo.OrElse(""))
+		tx = tx.Where("files.updated_at < ?", next)
+	}
+
+	err := tx.Find(&files).Error
+
+	return files, err
 }
-
 func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	var r RequestMatchFile
 	err := req.ReadEntity(&r)
 	if err != nil {
 		log.Error(err)
 		return
 	}
+	retCode := MatchFile(r)
+	resp.WriteHeaderAndEntity(retCode, nil)
+}
+func MatchFile(r RequestMatchFile) int {
+	db, _ := models.GetDB()
+	defer db.Close()
 
 	// Assign Scene to File
 	var scene models.Scene
-	err = scene.GetIfExist(r.SceneID)
+	err := scene.GetIfExist(r.SceneID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
 	}
 
 	var f models.File
@@ -248,7 +288,7 @@ func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
 	err = json.Unmarshal([]byte(scene.FilenamesArr), &pfTxt)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusOK
 	}
 
 	pfTxt = append(pfTxt, f.Filename)
@@ -261,8 +301,7 @@ func (i FilesResource) matchFile(req *restful.Request, resp *restful.Response) {
 
 	// Finally, update scene available/accessible status
 	scene.UpdateStatus()
-
-	resp.WriteHeaderAndEntity(http.StatusOK, nil)
+	return http.StatusOK
 }
 
 func (i FilesResource) unmatchFile(req *restful.Request, resp *restful.Response) {

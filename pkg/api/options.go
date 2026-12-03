@@ -80,6 +80,11 @@ type RequestSaveOptionsAdvanced struct {
 	UseAltSrcInScriptFilters     bool      `json:"useAltSrcInScriptFilters"`
 	AutoLimitScraping            bool      `json:"autoLimitScraping"`
 	IgnoreReleasedBefore         time.Time `json:"ignoreReleasedBefore"`
+	McpEnabledStatus             bool      `json:"mcpEnabledStatus"`
+	McpReadOnly                  bool      `json:"mcpReadOnly"`
+	McpDisabledTools             string    `json:"mcpDisabledTools"`
+	McpUpdateTools               string    `json:"mcpUpdateTools"`
+	McpAlternateUrl              string    `json:"mcpAlternateUrl"`
 }
 
 type RequestSaveOptionsFunscripts struct {
@@ -420,6 +425,14 @@ func (i ConfigResource) toggleSiteField(req *restful.Request, resp *restful.Resp
 }
 
 func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Response, db *gorm.DB) {
+	r, _ := ListSitesWithDB(db)
+	resp.WriteHeaderAndEntity(http.StatusOK, r)
+}
+func ListSitesWithDB(db *gorm.DB) ([]models.Site, error) {
+	if db == nil {
+		db, _ = models.GetDB()
+		defer db.Close()
+	}
 	var sites []models.Site
 	switch db.Dialect().GetName() {
 	case "mysql":
@@ -434,7 +447,7 @@ func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Resp
 		Count     int
 	}
 	var sceneCounts []SceneCount
-	db.Model(&models.Scene{}).Select("scraper_id, count(*) as count").Group("scraper_id").Scan(&sceneCounts)
+	err := db.Model(&models.Scene{}).Select("scraper_id, count(*) as count").Group("scraper_id").Scan(&sceneCounts).Error
 
 	// Build a map for fast lookup
 	countMap := make(map[string]int)
@@ -453,7 +466,7 @@ func (i ConfigResource) listSitesWithDB(req *restful.Request, resp *restful.Resp
 		sites[idx].HasScraper = scraperSet[site.ID]
 		sites[idx].SceneCount = countMap[site.ID]
 	}
-	resp.WriteHeaderAndEntity(http.StatusOK, sites)
+	return sites, err
 }
 
 func (i ConfigResource) siteMatchParams(req *restful.Request, resp *restful.Response) {
@@ -553,6 +566,10 @@ func (i ConfigResource) saveOptionsAdvanced(req *restful.Request, resp *restful.
 	config.Config.Advanced.UseAltSrcInScriptFilters = r.UseAltSrcInScriptFilters
 	config.Config.Advanced.AutoLimitScraping = r.AutoLimitScraping
 	config.Config.Advanced.IgnoreReleasedBefore = r.IgnoreReleasedBefore
+	config.Config.Advanced.McpEnabledStatus = r.McpEnabledStatus
+	config.Config.Advanced.McpReadOnly = r.McpReadOnly
+	config.Config.Advanced.McpDisabledTools = r.McpDisabledTools
+	config.Config.Advanced.McpAlternateUrl = r.McpAlternateUrl
 	config.SaveConfig()
 
 	resp.WriteHeaderAndEntity(http.StatusOK, r)
@@ -608,15 +625,19 @@ func (i ConfigResource) saveOptionsDeoVR(req *restful.Request, resp *restful.Res
 }
 
 func (i ConfigResource) listStorage(req *restful.Request, resp *restful.Response) {
+	r, _ := ListStorage()
+	resp.WriteHeaderAndEntity(http.StatusOK, r)
+}
+func ListStorage() (GetStorageResponse, error) {
 	db, _ := models.GetDB()
 	defer db.Close()
 
 	var vol []models.Volume
-	db.Raw(`select id, path, last_scan,is_available, is_enabled, type,
+	err := db.Raw(`select id, path, last_scan,is_available, is_enabled, type,
        	(select count(*) from files where files.volume_id = volumes.id) as file_count,
 		(select count(*) from files where files.volume_id = volumes.id and files.scene_id = 0) as unmatched_count,
        	(select sum(files.size) from files where files.volume_id = volumes.id) as total_size
-		from volumes order by last_scan desc;`).Scan(&vol)
+		from volumes order by last_scan desc;`).Scan(&vol).Error
 
 	var out GetStorageResponse
 	out.Volumes = vol
@@ -630,7 +651,7 @@ func (i ConfigResource) listStorage(req *restful.Request, resp *restful.Response
 	}
 	out.ForbiddenVideoExt = config.ForbiddenVideoExtensions
 	out.DefaultVideoExt = config.DefaultVideoExtensions
-	resp.WriteHeaderAndEntity(http.StatusOK, out)
+	return out, err
 }
 
 func (i ConfigResource) addStorage(req *restful.Request, resp *restful.Response) {

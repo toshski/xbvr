@@ -26,6 +26,7 @@ import (
 	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/common"
 	"github.com/xbapps/xbvr/pkg/config"
+	"github.com/xbapps/xbvr/pkg/mcp"
 	"github.com/xbapps/xbvr/pkg/migrations"
 	"github.com/xbapps/xbvr/pkg/models"
 	"github.com/xbapps/xbvr/pkg/session"
@@ -46,6 +47,17 @@ func authHandle(pattern string, authEnabled bool, authSecret auth.SecretProvider
 		}))
 	} else {
 		http.Handle(pattern, http.StripPrefix(pattern, handler))
+	}
+}
+
+func authHandleExact(pattern string, authEnabled bool, authSecret auth.SecretProvider, handler http.Handler) {
+	if authEnabled {
+		authenticator := auth.NewBasicAuthenticator("default", authSecret)
+		http.HandleFunc(pattern, authenticator.Wrap(func(res http.ResponseWriter, req *auth.AuthenticatedRequest) {
+			handler.ServeHTTP(res, &req.Request)
+		}))
+	} else {
+		http.Handle(pattern, handler)
 	}
 }
 
@@ -138,6 +150,21 @@ func StartServer(version, commit, branch, date string) {
 
 	// Static files
 	authHandle("/ui/", common.IsUIAuthEnabled(), common.GetUISecret, http.FileServer(ui.GetFileSystem(common.EnvConfig.Debug)))
+
+	if !common.IsUIAuthEnabled() {
+		log.Warn("MCP enabled without UI authentication: anyone who can reach this port can query your library")
+	}
+
+	//reset the list of mcp update tools, will get rebuild in addTools
+	config.Config.Advanced.McpUpdateTools = ""
+	config.SaveConfig()
+	deps := setMcpDeps()
+
+	authHandleExact("/mcp", common.IsUIAuthEnabled(), common.GetUISecret,
+		mcp.Handler(deps, nil, func() bool {
+			return config.Config.Advanced.McpEnabledStatus
+		}))
+	log.Infof("MCP endpoint enabled at /mcp")
 
 	// Imageproxy
 	r := mux.NewRouter()
