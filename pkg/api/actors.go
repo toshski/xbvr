@@ -88,6 +88,10 @@ func (i ActorResource) WebService() *restful.WebService {
 }
 
 func (i ActorResource) getFilters(req *restful.Request, resp *restful.Response) {
+
+	resp.WriteHeaderAndEntity(http.StatusOK, GetActorFilters())
+}
+func GetActorFilters() ResponseGetActorFilters {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -205,11 +209,11 @@ func (i ActorResource) getFilters(req *restful.Request, resp *restful.Response) 
 		outAttributes = append(outAttributes, "Gender "+r.Result)
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetActorFilters{
+	return ResponseGetActorFilters{
 		Attributes: outAttributes,
 		Cast:       outCast,
 		Sites:      outSites,
-	})
+	}
 }
 
 func (i ActorResource) getActor(req *restful.Request, resp *restful.Response) {
@@ -239,7 +243,7 @@ func (i ActorResource) getActors(req *restful.Request, resp *restful.Response) {
 		return
 	}
 
-	out := models.QueryActors(r, true)
+	out, _ := models.QueryActors(r, true)
 	resp.WriteHeaderAndEntity(http.StatusOK, out)
 }
 
@@ -272,6 +276,7 @@ func (i ActorResource) rateActor(req *restful.Request, resp *restful.Response) {
 type RequestToggleActorList struct {
 	ActorID uint   `json:"actor_id"`
 	List    string `json:"list"`
+	Value   *bool  `json:"value,omitempty"`
 }
 type RequestSetActorImage struct {
 	ActorID uint   `json:"actor_id"`
@@ -326,32 +331,41 @@ func (i ActorResource) toggleList(req *restful.Request, resp *restful.Response) 
 		log.Error(err)
 		return
 	}
+	ToggleActorList(r)
+}
+func ToggleActorList(r RequestToggleActorList) int {
 
 	if r.ActorID == 0 && r.List == "" {
-		return
+		return http.StatusNotFound
 	}
 
 	db, _ := models.GetDB()
 	defer db.Close()
 
 	var actor models.Actor
-	err = actor.GetIfExistByPK(r.ActorID)
+	err := actor.GetIfExistByPK(r.ActorID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
 	}
 
+	// if adding or changing flags, also update the description for the set_actor_flag mcp tool
 	switch r.List {
 	case "watchlist":
-		actor.Watchlist = !actor.Watchlist
+		if r.Value != nil {
+			actor.Watchlist = *r.Value
+		} else {
+			actor.Watchlist = !actor.Watchlist
+		}
 	case "favourite":
-		actor.Favourite = !actor.Favourite
-		// case "needs_update":
-		// 	actor.NeedsUpdate = !actor.NeedsUpdate
-		// case "is_hidden":
-		// 	actor.IsHidden = !actor.IsHidden
+		if r.Value != nil {
+			actor.Favourite = *r.Value
+		} else {
+			actor.Favourite = !actor.Favourite
+		}
 	}
 	actor.Save()
+	return http.StatusOK
 }
 
 func (i ActorResource) editActor(req *restful.Request, resp *restful.Response) {

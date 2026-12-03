@@ -54,9 +54,12 @@ func (i PlaylistResource) WebService() *restful.WebService {
 }
 
 func (i PlaylistResource) listPlaylists(req *restful.Request, resp *restful.Response) {
+	playlistType := req.PathParameter("playlist_type")
+	resp.WriteHeaderAndEntity(http.StatusOK, ListPlaylists(playlistType))
+}
+func ListPlaylists(playlistType string) []models.Playlist {
 	db, _ := models.GetDB()
 	defer db.Close()
-	playlistType := req.PathParameter("playlist_type")
 	if playlistType == "" {
 		playlistType = "scene"
 	}
@@ -64,7 +67,7 @@ func (i PlaylistResource) listPlaylists(req *restful.Request, resp *restful.Resp
 	var playlists []models.Playlist
 	db.Where("playlist_type = ?", playlistType).Order("ordering asc").Find(&playlists)
 
-	resp.WriteHeaderAndEntity(http.StatusOK, playlists)
+	return playlists
 }
 
 func (i PlaylistResource) createPlaylist(req *restful.Request, resp *restful.Response) {
