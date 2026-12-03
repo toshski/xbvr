@@ -11,6 +11,7 @@
             <b-tab-item :label="$t('Alternate Sites')"/>
             <b-tab-item :label="$t('Proxy')"/>
             <b-tab-item :label="$t('Cookies/Headers')"/>
+            <b-tab-item :label="$t('MCP Server')"/>
       </b-tabs>
 
       <!-- Screen Details Tab -->
@@ -260,6 +261,35 @@
               <b-input v-model="body" type="textarea"></b-input>                
             </b-field>
 
+          </section>
+        </div>
+      </div>
+        
+        <!-- MCP Server settings-->
+      <div class="columns" v-if="activeTab == 6">
+        <div class="column">
+          <section>
+            <b-field>
+              <b-switch v-model="mcpEnabledStatus" type="is-default">Enable MCP Server</b-switch>
+            </b-field>
+            <b-field>
+              <b-switch v-model="mcpReadOnly" type="is-default">Read Only Requests</b-switch>
+            </b-field>
+            <b-tooltip class="full-width-tooltip" :label="$t('Toggle Read-Only on to refresh the default list of tools available')" :delay="500" type="is-warning">
+              <b-field label="Disabled Update Tools">
+                <b-input v-model="mcpDisabledTools" :placeholder="$t('Disabled Update Tool List (comma seperated)')">
+                </b-input>
+              </b-field>
+            </b-tooltip>
+            <b-tooltip class="full-width-tooltip" :label="$t('Alternate url, if Ai generated url are not reachable')" :delay="500" type="is-warning" >
+              <b-field label="Alternate Host Xbvr Url">
+                <b-input v-model="mcpAlternateUrl" :placeholder="$t('eg http://192.168.1.10:9999')">                
+                </b-input>
+              </b-field>
+            </b-tooltip>
+            <b-field>
+              <b-button type="is-primary" @click="save">Save</b-button>
+            </b-field>
           </section>
         </div>
       </div>
@@ -589,11 +619,53 @@ export default {
     },
     isLoading: function () {
       return this.$store.state.optionsAdvanced.loading
-    }
+    },
+    mcpEnabledStatus: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpEnabledStatus
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpEnabledStatus = value
+      }
+    },
+    mcpReadOnly: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpReadOnly
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpReadOnly = value
+        if (value) {
+          this.mcpDisabledTools = this.$store.state.optionsAdvanced.advanced.mcpUpdateTools
+        }
+      }
+    },
+    mcpDisabledTools: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpDisabledTools
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpDisabledTools = value
+      }
+    },
+    mcpAlternateUrl:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpAlternateUrl
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpAlternateUrl = value
+      }
+    },
   }
 }
 </script>
 
 <style scoped>
-
+  .full-width-tooltip.b-tooltip,
+  .full-width-tooltip .tooltip-trigger {
+    display: flex;
+    width: 100%;
+  }
+  .full-width-tooltip .tooltip-trigger > .field {
+    width: 100%;
+  }
 </style>
