@@ -2,6 +2,9 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -88,6 +91,7 @@ func New(d Deps) *sdk.Server {
 			Instructions: "Query an XBVR library: Allows searching and some updating of Scenes, Actors and Files",
 		},
 	)
+	s.AddReceivingMiddleware(logRequests)
 	registerSceneTools(s, d)
 	registerFileTools(s, d)
 	registerActorTools(s, d)
@@ -98,6 +102,27 @@ func New(d Deps) *sdk.Server {
 	return s
 }
 
+func logRequests(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		res, err := next(ctx, method, req)
+		if !config.Config.Advanced.McpEnableLogging {
+			return res, err
+		}
+		start := time.Now()
+
+		tool := ""
+		var args json.RawMessage
+		if ctr, ok := req.(*sdk.CallToolRequest); ok {
+			tool = ctr.Params.Name
+			args = ctr.Params.Arguments
+		}
+
+		log.Infof("mcp rpc: method=%s tool=%s dur=%s err=%v arguments %s",
+			method, tool, time.Since(start), err, args)
+		return res, err
+	}
+}
+
 // Handler returns an http.Handler to mount at /mcp.
 // enabled is evaluated on every request, so the switch can change at runtime.
 func Handler(d Deps, allowedOrigins []string, enabled func() bool) http.Handler {
@@ -106,7 +131,10 @@ func Handler(d Deps, allowedOrigins []string, enabled func() bool) http.Handler 
 		func(*http.Request) *sdk.Server { return srv },
 		&sdk.StreamableHTTPOptions{Stateless: true},
 	)
-	return enabledGuard(enabled, originGuard(allowedOrigins, withCalledAddr(h)))
+	tokens := func() string {
+		return config.Config.Advanced.McpToken
+	}
+	return enabledGuard(enabled, originGuard(allowedOrigins, authGuard(tokens, withCalledAddr(h))))
 }
 
 // enabledGuard short-circuits all requests while the MCP switch is off.
@@ -119,6 +147,29 @@ func enabledGuard(enabled func() bool, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func authGuard(token func() string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		want := token()
+		if want == "" { // empty means auth disabled
+			next.ServeHTTP(w, r)
+			return
+		}
+		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || !tokenMatches(got, want) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="xbvr-mcp"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func tokenMatches(presented, stored string) bool {
+	a := sha256.Sum256([]byte(presented))
+	b := sha256.Sum256([]byte(stored))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 
 // originGuard rejects cross-origin browser requests (DNS-rebinding protection).
