@@ -16,7 +16,7 @@ func registerPlaylistTools(s *sdk.Server, d Deps) {
 	if d.ListPlaylists != nil {
 		addTool(s, d, &sdk.Tool{
 			Name: "list_playlists",
-			Description: "List of playlists for selecting actors and scenes. These are user defined filters and attibutes to use" +
+			Description: "List of playlists/Saved Searches for selecting actors and scenes. These are user defined filters and attibutes to use" +
 				"Use `fields` to limit output. Available fields: " + strings.Join(playlistProj.Names(), ", "),
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 		}, listPlaylistHandler(d))

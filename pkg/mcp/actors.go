@@ -76,7 +76,7 @@ type ListActorInput struct {
 	MaxSceneRating  *float64 `json:"max_scene_rating,omitempty" jsonschema:"maximum average scene rating for the actor"`
 	Sort            string   `json:"sort,omitempty" jsonschema:"builtin sorts name_asc, name_desc, rating_desc, rating_asc, scene_rating_desc, scene_added_desc, scene_release_desc, scene_added_desc, file_added_desc, birthday_desc, birthday_asc, added_desc, added_asc, modified_desc, modified_deasc, random, scene_count_desc, scene_available_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL       string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg actors. Preload/Related table columns cannot be used in the FilterSQL"`
-	Playlist        string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist search params"`
+	Playlist        string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist/saved search params"`
 	DateCreatedFrom string   `json:"dateCreatedFrom,omitempty" jsonschema:"Actors added on or after this date, YYYY-MM-DD"`
 	DateCreatedTo   string   `json:"dateCreatedTo,omitempty" jsonschema:"Actors added on or before this date, YYYY-MM-DD"`
 	DateUpdatedFrom string   `json:"dateUpdatedFrom,omitempty" jsonschema:"Actors modified on or after this date, YYYY-MM-DD"`

@@ -84,7 +84,7 @@ type ListScenesInput struct {
 	Attributes       []string `json:"attributes,omitempty" jsonschema:"Attribute filters"`
 	Volume           *int     `json:"volume,omitempty" jsonschema:"Volume ID"`
 	ReleaseMonth     string   `json:"dateTo,omitempty" jsonschema:"Release month, YYYY-MM"`
-	Playlist         string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist search params"`
+	Playlist         string   `json:"playlist,omitempty" jsonschema:"Use the user defined playlist/saved search params."`
 	Sort             string   `json:"sort,omitempty" jsonschema:"builtin sorts added_desc,added_asc,release_descrelease_asc,title_desc,total_file_size_desc,total_file_size_asc,total_watch_time_desc,total_watch_time_asc,rating_desc,rating_asc,last_opened_desc,last_opened_asc,scene_added_desc,scene_updated_asc,scene_updated_desc,last_ocount_desc,ocount_desc,script_published_desc,scene_id_desc,site_asc,random,alt_src_desc,studio_downloads_desc or can specify any valid order by clause (exclude order by literal)"`
 	FilterSQL        string   `json:"filterSql,omitempty" jsonschema:"additional user supplied sql filter, exclude the Where literal. Column names should be qualified, eg scenes. Preload/Related table columns cannot be used in the FilterSQL"`
 	DateReleasedFrom string   `json:"dateReleasedFrom,omitempty" jsonschema:"Scenes released on or after this date, YYYY-MM-DD"`
