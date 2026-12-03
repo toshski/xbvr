@@ -287,6 +287,16 @@
                 </b-input>
               </b-field>
             </b-tooltip>
+            <b-tooltip class="full-width-tooltip" :label="$t('MCP Token (optional), required in request Authorisation Header if set')" :delay="500" type="is-warning" >
+              <b-field label="Authentication Token">
+                <b-input v-model="mcpToken" :placeholder="$t('Optional: Anything secret phrase you want')" expanded></b-input>
+                <b-button size="is-small" @click="generateToken"  style="margin-left: .25em; flex-shrink: 0;">Refresh</b-button>
+              </b-field>
+            </b-tooltip>
+            <b-field label="Logging">
+              <b-switch v-model="mcpEnableLogging" type="is-default">Enable Logging</b-switch>              
+              </b-input>
+            </b-field>
             <b-field>
               <b-button type="is-primary" @click="save">Save</b-button>
             </b-field>
@@ -480,6 +490,19 @@ export default {
       this.kvName=""
       this.$store.dispatch('optionsAdvanced/load')
     },
+    generateToken() {
+      const bytes = new Uint8Array(32) // 256 bits
+      crypto.getRandomValues(bytes)
+
+      let bin = ''
+      bytes.forEach(b => { bin += String.fromCharCode(b) })
+
+      // base64url, no padding: 43 chars, safe in headers, shells and config files
+      this.mcpToken= btoa(bin)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')
+    }
   },
   computed: {
     showInternalSceneId: {
@@ -653,6 +676,22 @@ export default {
       },
       set (value) {
         this.$store.state.optionsAdvanced.advanced.mcpAlternateUrl = value
+      }
+    },
+    mcpToken:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpToken
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpToken = value
+      }
+    },
+    mcpEnableLogging:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpEnableLogging
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpEnableLogging = value
       }
     },
   }
