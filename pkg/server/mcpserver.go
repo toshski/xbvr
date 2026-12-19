@@ -80,6 +80,10 @@ func setMcpDeps() mcp.Deps {
 			res := api.ListPlaylists(playlisttype)
 			return res, nil
 		},
+		ListActorExternalRef: func(ctx context.Context, actorId uint) ([]models.ExternalReferenceLink, error) {
+			res := api.ReadExtRefs(actorId)
+			return res, nil
+		},
 		Allow: func(tool string, readOnly bool) error {
 			a := config.Config.Advanced
 			if !readOnly && a.McpReadOnly {

@@ -703,10 +703,10 @@ func (i ActorResource) getActorColleagues(req *restful.Request, resp *restful.Re
 func (i ActorResource) getActorExtRefs(req *restful.Request, resp *restful.Response) {
 	u64, _ := strconv.ParseUint(req.PathParameter("actor-id"), 10, 32)
 	actor_id := uint(u64)
-	resp.WriteHeaderAndEntity(http.StatusOK, readExtRefs(actor_id))
+	resp.WriteHeaderAndEntity(http.StatusOK, ReadExtRefs(actor_id))
 }
 
-func readExtRefs(actor_id uint) []models.ExternalReferenceLink {
+func ReadExtRefs(actor_id uint) []models.ExternalReferenceLink {
 	var extrefs []models.ExternalReferenceLink
 	db, _ := models.GetDB()
 	defer db.Close()
@@ -795,5 +795,5 @@ func (i ActorResource) editActorExtRefs(req *restful.Request, resp *restful.Resp
 			}
 		}
 	}
-	resp.WriteHeaderAndEntity(http.StatusOK, readExtRefs(id))
+	resp.WriteHeaderAndEntity(http.StatusOK, ReadExtRefs(id))
 }
