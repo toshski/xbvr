@@ -188,7 +188,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	if r.ActorFilter.OrElse("") != "" {
 		filter := r.ActorFilter.OrElse("")
 		filter = strings.ReplaceAll(strings.ToLower(filter), "https://stashdb.org/performers/", "")
-		if strings.Count(filter, "-") == 4 && len(filter) == 26 {
+		if strings.Count(filter, "-") == 4 && len(filter) == 36 {
 			tx = tx.Where("(select count(*) from external_reference_links erl_af where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and erl_af.external_id = ?) > 0", filter)
 		} else {
 			// if a number is entered, assume it is a lookup by id
