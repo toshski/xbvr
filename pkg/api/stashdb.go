@@ -12,14 +12,39 @@ import (
 	"time"
 
 	"github.com/emicklei/go-restful/v3"
+	"github.com/xbapps/xbvr/pkg/config"
 	"github.com/xbapps/xbvr/pkg/externalreference"
 	"github.com/xbapps/xbvr/pkg/models"
 	"github.com/xbapps/xbvr/pkg/scrape"
 )
 
-func (i ExternalReference) refreshStashPerformer(req *restful.Request, resp *restful.Response) {
-	performerId := req.PathParameter("performerid")
+// RefreshStashPerformer re-fetches one StashDB performer and updates the
+// cached external_reference plus every XBVR actor linked to it. This is the
+// in-code equivalent of GET /api/extref/stashdb/refresh_performer/{performerid};
+// unlike scrape.RefreshPerformer it reports failure (no API key, or no
+// performer data returned) instead of silently doing nothing.
+func RefreshStashPerformer(performerId string) error {
+	performerId = strings.TrimPrefix(performerId, "https://stashdb.org/performers/")
+	if performerId == "" {
+		return fmt.Errorf("stashdb performer id must not be empty")
+	}
+	if config.Config.Advanced.StashApiKey == "" {
+		return fmt.Errorf("StashDB API key not configured")
+	}
 	scrape.RefreshPerformer(performerId)
+	var ref models.ExternalReference
+	ref.FindExternalId("stashdb performer", performerId)
+	if ref.ID == 0 {
+		return fmt.Errorf("no StashDB performer data returned for id %q", performerId)
+	}
+	return nil
+}
+
+func (i ExternalReference) refreshStashPerformer(req *restful.Request, resp *restful.Response) {
+	if err := RefreshStashPerformer(req.PathParameter("performerid")); err != nil {
+		log.Error(err)
+		return
+	}
 	resp.WriteHeader(http.StatusOK)
 }
 
@@ -38,10 +63,19 @@ func (i ExternalReference) stashDbUpdateData(req *restful.Request, resp *restful
 func (i ExternalReference) stashRunAll(req *restful.Request, resp *restful.Response) {
 	StashdbRunAll()
 }
-func (i ExternalReference) linkScene2Stashdb(req *restful.Request, resp *restful.Response) {
-	sceneId := req.PathParameter("scene-id")
-	stashdbId := req.PathParameter("stashdb-id")
+
+// LinkSceneToStashDB links an XBVR scene to a StashDB scene, fetching the
+// scene (and performer) data from StashDB and creating/updating the
+// external_reference and link. Unlinked cast members are also linked to
+// their StashDB performers and updated from StashDB data. This is the
+// in-code equivalent of GET /api/extref/stashdb/link2scene/{scene-id}/{stashdb-id}.
+// sceneId is either the numeric row id or the scene_id (e.g. "slr-123");
+// stashdbId may be a bare id or a stashdb.org/scenes/ URL.
+func LinkSceneToStashDB(sceneId string, stashdbId string) (models.Scene, error) {
 	stashdbId = strings.TrimPrefix(stashdbId, "https://stashdb.org/scenes/")
+	if stashdbId == "" {
+		return models.Scene{}, fmt.Errorf("stashdb scene id must not be empty")
+	}
 	var scene models.Scene
 
 	db, _ := models.GetDB()
@@ -50,16 +84,19 @@ func (i ExternalReference) linkScene2Stashdb(req *restful.Request, resp *restful
 	if strings.Contains(sceneId, "-") {
 		scene.GetIfExist(sceneId)
 	} else {
-		id, _ := strconv.Atoi(req.PathParameter("scene-id"))
+		id, err := strconv.Atoi(sceneId)
+		if err != nil {
+			return models.Scene{}, fmt.Errorf("scene id %q is not numeric and contains no '-'", sceneId)
+		}
 		scene.GetIfExistByPK(uint(id))
 	}
 	if scene.ID == 0 {
-		return
+		return models.Scene{}, fmt.Errorf("scene %q not found", sceneId)
 	}
 	stashScene := scrape.GetStashDbScene(stashdbId)
-
-	var existingRef models.ExternalReference
-	existingRef.FindExternalId("stashdb scene", stashdbId)
+	if stashScene.Data.Scene.ID == "" {
+		return models.Scene{}, fmt.Errorf("no StashDB scene returned for id %q (check StashDB API key)", stashdbId)
+	}
 
 	jsonData, _ := json.MarshalIndent(stashScene.Data.Scene, "", "  ")
 
@@ -110,6 +147,15 @@ func (i ExternalReference) linkScene2Stashdb(req *restful.Request, resp *restful
 
 	// reread the scene to return updated data
 	scene.GetIfExistByPK(scene.ID)
+	return scene, nil
+}
+
+func (i ExternalReference) linkScene2Stashdb(req *restful.Request, resp *restful.Response) {
+	scene, err := LinkSceneToStashDB(req.PathParameter("scene-id"), req.PathParameter("stashdb-id"))
+	if err != nil {
+		log.Error(err)
+		return
+	}
 	resp.WriteHeaderAndEntity(http.StatusOK, scene)
 }
 
@@ -429,9 +475,19 @@ func (i ExternalReference) searchForStashdbScene(req *restful.Request, resp *res
 }
 
 func (i ExternalReference) linkActor2Stashdb(req *restful.Request, resp *restful.Response) {
-	actorId := req.PathParameter("actor-id")
-	stashPerformerId := req.PathParameter("stashdb-id")
+	actor, err := LinkActorToStashDB(req.PathParameter("actor-id"), req.PathParameter("stashdb-id"))
+	if err != nil {
+		log.Error(err)
+		return
+	}
+	resp.WriteHeaderAndEntity(http.StatusOK, actor)
+}
+
+func LinkActorToStashDB(actorId string, stashPerformerId string) (models.Actor, error) {
 	stashPerformerId = strings.TrimPrefix(stashPerformerId, "https://stashdb.org/performers/")
+	if stashPerformerId == "" {
+		return models.Actor{}, fmt.Errorf("stashdb performer id must not be empty")
+	}
 	var actor models.Actor
 
 	db, _ := models.GetDB()
@@ -444,12 +500,15 @@ func (i ExternalReference) linkActor2Stashdb(req *restful.Request, resp *restful
 		actor.GetIfExistByPK(uint(id))
 	}
 	if actor.ID == 0 {
-		return
+		return models.Actor{}, fmt.Errorf("actor %q not found", actorId)
 	}
 
 	scrape.RefreshPerformer(stashPerformerId)
 	var actorRef models.ExternalReference
 	actorRef.FindExternalId("stashdb performer", stashPerformerId)
+	if actorRef.ID == 0 {
+		return models.Actor{}, fmt.Errorf("no StashDB performer data returned for id %q (check StashDB API key)", stashPerformerId)
+	}
 	// change the External Date, this is used to find the most recent change and query
 	// stash for changes since then. If wew manually load an actor, we may miss other updates
 	actorRef.ExternalDate = time.Date(1980, time.January, 1, 0, 0, 0, 0, time.UTC)
@@ -467,7 +526,7 @@ func (i ExternalReference) linkActor2Stashdb(req *restful.Request, resp *restful
 
 	// reread the actor to return updated data
 	actor.GetIfExistByPK(actor.ID)
-	resp.WriteHeaderAndEntity(http.StatusOK, actor)
+	return actor, nil
 }
 
 func (i ExternalReference) searchForStashdbActor(req *restful.Request, resp *restful.Response) {

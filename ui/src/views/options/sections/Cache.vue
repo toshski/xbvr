@@ -45,7 +45,7 @@
                 <td>
                   <b-field>
                     <b-button size="is-small" @click="resetCache('searchIndex')">Reset</b-button>
-                    <b-button size="is-small" @click="indexRescan" style="margin-left: .25em;">Rescan</b-button>
+                    <b-button size="is-small" @click="indexRescan" style="margin-left: .25em; justify-content: flex-end;" >Rescan</b-button>
                   </b-field>
                 </td>
               </tr>

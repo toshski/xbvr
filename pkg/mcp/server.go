@@ -37,22 +37,29 @@ type ListOutput struct {
 // Deps is the seam between the MCP layer and the rest of xbvr.
 // A nil field means the corresponding tool is not registered.
 type Deps struct {
-	ListScenes       SceneLister
-	GetSceneFilters  SceneFiltersLister
-	SetSceneFlags    SceneFlagSetter
-	SetSceneRating   SceneRatingSetter
-	SetSceneTag      SceneTagSetter
-	BleveSearchScene SceneBleveSearcher
-	ListActors       ActorLister
-	GetActorFilters  ActorFiltersLister
-	SetActorFlags    ActorFlagSetter
-	ListFiles        FileLister
-	MatchFile        FileMatcher
-	ListSites        SiteLister
-	ListVolumes      VolumeLister
-	ScanVolumes      VolumeScanner
-	ScrapSites       SiteScraper
-	ListPlaylists    PlaylistLister
+	ListScenes                      SceneLister
+	GetSceneFilters                 SceneFiltersLister
+	SetSceneFlags                   SceneFlagSetter
+	SetSceneRating                  SceneRatingSetter
+	SetSceneTag                     SceneTagSetter
+	BleveSearchScene                SceneBleveSearcher
+	ListActors                      ActorLister
+	GetActorFilters                 ActorFiltersLister
+	SetActorFlags                   ActorFlagSetter
+	ListFiles                       FileLister
+	MatchFile                       FileMatcher
+	ListSites                       SiteLister
+	ListVolumes                     VolumeLister
+	ScanVolumes                     VolumeScanner
+	ScrapSites                      SiteScraper
+	ListPlaylists                   PlaylistLister
+	ListActorExternalReferences     ActorExternalReferencesLister
+	ListSceneExternalReferences     SceneExternalReferencesLister
+	LookupStashDBExternalReferences StashDBExternalReferencesLookup
+	UnlinkExternalReference         ExternalReferenceUnlinker
+	LinkSceneToStashDB              StashDBSceneLinker
+	LinkActorToStashDB              StashDBActorLinker
+	RefreshStashDBPerformer         StashDBPerformerRefresher
 
 	Allow func(tool string, readOnly bool) error
 }
@@ -99,6 +106,7 @@ func New(d Deps) *sdk.Server {
 	registerTaskTools(s, d)
 	registerVolumeTools(s, d)
 	registerPlaylistTools(s, d)
+	registerExternalReferenceTools(s, d)
 	return s
 }
 

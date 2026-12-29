@@ -252,6 +252,27 @@ func WithRelation[T, E any](name string, child *Projector[E], get func(*T) []E) 
 	}
 }
 
+// WithSingleRelation is WithRelation for a singular (non-slice) child, e.g.
+// ExternalReferenceLink.ExternalReference.
+func WithSingleRelation[T, E any](name string, child *Projector[E], get func(*T) E) Option[T] {
+	return func(p *Projector[T]) {
+		p.rels[name] = relation{
+			names: child.Names,
+			resolve: func(s []string) ([]string, error) {
+				sel, err := child.Resolve(s)
+				return sel.Top, err // child relations ignored: depth 1 only
+			},
+			project: func(parent any, f []string) any {
+				v := get(parent.(*T))
+				if reflect.ValueOf(v).IsZero() {
+					return nil
+				}
+				return child.Project(&v, Selection{Top: f})
+			},
+		}
+	}
+}
+
 type Selection struct {
 	Top []string
 	Rel map[string][]string // relation -> resolved child fields
