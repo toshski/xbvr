@@ -76,6 +76,7 @@ type ListScenesInput struct {
 	IsAvailable      *bool    `json:"isAvailable,omitempty" jsonschema:"Only scenes with a matched file"`
 	IsAccessible     *bool    `json:"isAccessible,omitempty" jsonschema:"Only scenes whose file is currently reachable"`
 	IsWatched        *bool    `json:"isWatched,omitempty" jsonschema:"Filter by watched state"`
+	TitleFilter      string   `json:"titleFilter,omitempty" jsonschema:"Filter by Title, Scene Id, Internal Db Id, Stashdb Id or Url, title maybe a partial title"`
 	Lists            []string `json:"lists,omitempty" jsonschema:"List names, e.g. favourite, watchlist"` // TODO: confirm values
 	Sites            []string `json:"sites,omitempty" jsonschema:"Site names"`
 	Tags             []string `json:"tags,omitempty" jsonschema:"Tag names"`
@@ -169,6 +170,7 @@ func toSceneRequest(in ListScenesInput, playlist string, limit, offset int) (mod
 		IsAvailable:      optBool(in.IsAvailable),
 		IsAccessible:     optBool(in.IsAccessible),
 		IsWatched:        optBool(in.IsWatched),
+		TitleFilter:      optStr(in.TitleFilter),
 		FilterSQL:        optStr(in.FilterSQL),
 		DateReleasedFrom: optStr(in.DateReleasedFrom),
 		DateReleasedTo:   optStr(in.DateReleasedTo),
@@ -192,6 +194,7 @@ func mergeScenePlaylist(in, pl ListScenesInput) ListScenesInput {
 		ReleaseMonth:     pickStr(in.ReleaseMonth, pl.ReleaseMonth),
 		Sort:             pickStr(in.Sort, pl.Sort),
 		FilterSQL:        pickStr(in.FilterSQL, pl.FilterSQL),
+		TitleFilter:      pickStr(in.TitleFilter, pl.TitleFilter),
 		DateReleasedFrom: pickStr(in.DateReleasedFrom, pl.DateReleasedFrom),
 		DateReleasedTo:   pickStr(in.DateReleasedTo, pl.DateReleasedTo),
 		DateCreatedFrom:  pickStr(in.DateCreatedFrom, pl.DateCreatedFrom),

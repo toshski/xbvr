@@ -59,6 +59,7 @@ type ListActorInput struct {
 	Cast            []string `json:"cast,omitempty" jsonschema:"list of actor names to include, prefix with a ! to exclude an actor"`
 	Sites           []string `json:"sites,omitempty" jsonschema:"include actors at these sites, prefix with & for sites actors must be in and ! for sites they connot be in"`
 	Attributes      []string `json:"attributes,omitempty" jsonschema:"get the list of valid attributes from get_actor_filters tool"`
+	ActorFilter     string   `json:"actorFilter,omitempty" jsonschema:"filter actor name, alias, internal id of stashdb id or url, actor name or alias maybe partial names"`
 	JumpTo          string   `json:"jumpTo,omitempty" jsonschema:"jump to actors starting with this letter"`
 	MinAge          *int     `json:"min_age,omitempty" jsonschema:"minimum age"`
 	MaxAge          *int     `json:"max_age,omitempty" jsonschema:"maximum age"`
@@ -151,6 +152,7 @@ func toActorRequest(in ListActorInput, playlist string, limit, offset int) (mode
 		Cast:            optStrs(in.Cast),
 		Sites:           optStrs(in.Sites),
 		Attributes:      optStrs(in.Attributes),
+		ActorFilter:     optStr(in.ActorFilter),
 		JumpTo:          optStr(in.JumpTo),
 		MinAge:          optInt(in.MinAge),
 		MaxAge:          optInt(in.MaxAge),
@@ -184,6 +186,7 @@ func mergeActorPlaylist(in, pl ListActorInput) ListActorInput {
 		DlState:         pickStr(in.DlState, pl.DlState),
 		Sort:            pickStr(in.Sort, pl.Sort),
 		JumpTo:          pickStr(in.JumpTo, pl.JumpTo),
+		ActorFilter:     pickStr(in.ActorFilter, pl.ActorFilter),
 		FilterSQL:       pickStr(in.FilterSQL, pl.FilterSQL),
 		DateCreatedFrom: pickStr(in.DateCreatedFrom, pl.DateCreatedFrom),
 		DateCreatedTo:   pickStr(in.DateCreatedTo, pl.DateCreatedTo),
