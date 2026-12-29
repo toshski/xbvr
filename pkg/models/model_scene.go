@@ -114,6 +114,7 @@ type Scene struct {
 
 	Description string  `gorm:"-" json:"description" xbvrbackup:"-"`
 	Score       float64 `gorm:"-" json:"_score" xbvrbackup:"-"`
+	XBVRUrl     string  `gorm:"-" json:"xbvr_url" xbvrbackup:"-"`
 
 	AlternateSource []ExternalReferenceLink `json:"alternate_source" xbvrbackup:"-"`
 }
@@ -656,22 +657,29 @@ func SceneUpdateScriptData(db *gorm.DB, ext ScrapedScene) {
 }
 
 type RequestSceneList struct {
-	DlState      optional.String   `json:"dlState"`
-	Limit        optional.Int      `json:"limit"`
-	Offset       optional.Int      `json:"offset"`
-	IsAvailable  optional.Bool     `json:"isAvailable"`
-	IsAccessible optional.Bool     `json:"isAccessible"`
-	IsWatched    optional.Bool     `json:"isWatched"`
-	TitleFilter  optional.String   `json:"titleFilter"`
-	Lists        []optional.String `json:"lists"`
-	Sites        []optional.String `json:"sites"`
-	Tags         []optional.String `json:"tags"`
-	Cast         []optional.String `json:"cast"`
-	Cuepoint     []optional.String `json:"cuepoint"`
-	Attributes   []optional.String `json:"attributes"`
-	Volume       optional.Int      `json:"volume"`
-	Released     optional.String   `json:"releaseMonth"`
-	Sort         optional.String   `json:"sort"`
+	DlState          optional.String   `json:"dlState"`
+	Limit            optional.Int      `json:"limit"`
+	Offset           optional.Int      `json:"offset"`
+	IsAvailable      optional.Bool     `json:"isAvailable"`
+	IsAccessible     optional.Bool     `json:"isAccessible"`
+	IsWatched        optional.Bool     `json:"isWatched"`
+	TitleFilter      optional.String   `json:"titleFilter"`
+	Lists            []optional.String `json:"lists"`
+	Sites            []optional.String `json:"sites"`
+	Tags             []optional.String `json:"tags"`
+	Cast             []optional.String `json:"cast"`
+	Cuepoint         []optional.String `json:"cuepoint"`
+	Attributes       []optional.String `json:"attributes"`
+	Volume           optional.Int      `json:"volume"`
+	Released         optional.String   `json:"releaseMonth"`
+	Sort             optional.String   `json:"sort"`
+	FilterSQL        optional.String   `json:"filterSql"`
+	DateReleasedFrom optional.String   `json:"dateReleasedFrom"`
+	DateReleasedTo   optional.String   `json:"dateTo"`
+	DateCreatedFrom  optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo   optional.String   `json:"dateCreatedTo"`
+	DateUpdatedFrom  optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo    optional.String   `json:"dateUpdatedTo"`
 }
 
 type ResponseSceneList struct {
@@ -701,8 +709,11 @@ func QueryScenesFull(r RequestSceneList) ResponseSceneList {
 	q.Scenes = scenes
 	return q
 }
-
 func QueryScenes(r RequestSceneList, enablePreload bool) ResponseSceneList {
+	list, _ := QueryScenesWithErrorResp(r, enablePreload)
+	return list
+}
+func QueryScenesWithErrorResp(r RequestSceneList, enablePreload bool) (ResponseSceneList, error) {
 	r.Limit = optional.NewInt(r.Limit.OrElse(100))
 
 	db, _ := GetDB()
@@ -730,9 +741,9 @@ func QueryScenes(r RequestSceneList, enablePreload bool) ResponseSceneList {
 			Preload("History").
 			Preload("Cuepoints")
 	}
-	finalTx.Find(&out.Scenes)
+	err := finalTx.Find(&out.Scenes).Error
 
-	return out
+	return out, err
 }
 
 func QuerySceneIDs(r RequestSceneList) []string {
@@ -772,6 +783,10 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 	config := getConfig(db)
 
 	tx := db.Model(&Scene{})
+
+	if r.FilterSQL.Present() {
+		tx = tx.Where(r.FilterSQL.OrElse(""))
+	}
 
 	if r.IsWatched.Present() {
 		tx = tx.Where("is_watched = ?", r.IsWatched.OrElse(true))
@@ -1156,12 +1171,43 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		tx = tx.Where("release_date_text LIKE ?", r.Released.OrElse("")+"%")
 	}
 
+	nextDay := func(s string) (string, error) {
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			return "", err
+		}
+		return t.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
+	if r.DateReleasedFrom.Present() {
+		tx = tx.Where("scenes.release_date >= ?", r.DateReleasedFrom.OrElse(""))
+	}
+
+	if r.DateReleasedTo.Present() {
+		next, _ := nextDay(r.DateReleasedTo.OrElse(""))
+		tx = tx.Where("scenes.release_date < ?", next)
+	}
+
+	if r.DateCreatedFrom.Present() {
+		tx = tx.Where("scenes.created_at >= ?", r.DateCreatedFrom.OrElse(""))
+	}
+	if r.DatedCreatedTo.Present() {
+		next, _ := nextDay(r.DatedCreatedTo.OrElse(""))
+		tx = tx.Where("scenes.created_at < ?", next)
+	}
+	if r.DateUpdatedFrom.Present() {
+		tx = tx.Where("scenes.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
+	}
+	if r.DateUpdatedTo.Present() {
+		next, _ := nextDay(r.DateUpdatedTo.OrElse(""))
+		tx = tx.Where("scenes.updated_at < ?", next)
+	}
+
 	switch r.Sort.OrElse("") {
 	case "added_desc":
 		tx = tx.Order("added_date desc")
 	case "added_asc":
 		tx = tx.Order("added_date asc")
-	case "release_desc":
+	case "release_desc", "release_date_desc", "":
 		tx = tx.Order("release_date desc")
 	case "release_asc":
 		tx = tx.Order("release_date asc")
@@ -1232,7 +1278,7 @@ func queryScenes(db *gorm.DB, r RequestSceneList) (*gorm.DB, *gorm.DB) {
 		//tx = tx.Order(`(select max(er.external_date) from external_reference_links erl join external_references er on er.id=erl.external_reference_id where erl.internal_table='scenes' and erl.internal_db_id=scenes.id and er.external_source like 'alternate scene %') desc`)
 		tx = tx.Order(`(select max(erl.udf_datetime1) from external_reference_links erl where erl.internal_table='scenes' and erl.internal_db_id=scenes.id and erl.external_source like 'alternate scene %') desc`)
 	default:
-		tx = tx.Order("release_date desc")
+		tx = tx.Order(r.Sort.OrElse("release_date desc"))
 	}
 
 	// Add second order to keep things stable in case of ties

@@ -65,6 +65,13 @@ type ObjectConfig struct {
 		UseAltSrcInFileMatching      bool      `default:"true" json:"useAltSrcInFileMatching"`
 		UseAltSrcInScriptFilters     bool      `default:"true" json:"useAltSrcInScriptFilters"`
 		AutoLimitScraping            bool      `default:"true" json:"autoLimitScraping"`
+		McpEnabledStatus             bool      `default:"false" json:"mcpEnabledStatus"`
+		McpReadOnly                  bool      `default:"true" json:"mcpReadOnly"`
+		McpDisabledTools             string    `default:"" json:"mcpDisabledTools"`
+		McpUpdateTools               string    `default:"match_file" json:"mcpUpdateTools"`
+		McpAlternateUrl              string    `default:"" json:"mcpAlternateUrl"`
+		McpToken                     string    `default:"" json:"mcpToken"`
+		McpEnableLogging             bool      `default:"false" json:"mcpEnableLogging"`
 		IgnoreReleasedBefore         time.Time `json:"ignoreReleasedBefore"`
 	} `json:"advanced"`
 	Funscripts struct {

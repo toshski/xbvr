@@ -41,3 +41,16 @@ func (o *Playlist) Save() error {
 
 	return nil
 }
+
+func (i *Playlist) GetIfExist(id uint) error {
+	db, _ := GetDB()
+	defer db.Close()
+
+	return db.Where(&Playlist{ID: id}).First(i).Error
+}
+func (i *Playlist) GetByName(name string) error {
+	db, _ := GetDB()
+	defer db.Close()
+
+	return db.Where(&Playlist{Name: name}).First(i).Error
+}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -103,6 +104,28 @@ func (i ExternalReference) editExtRefLink(req *restful.Request, resp *restful.Re
 	extreflink.Save()
 	resp.WriteHeaderAndEntity(http.StatusOK, extreflink)
 }
+
+// UnlinkExtRefLink removes the external_reference_link between one XBVR row
+// (internalTable/internalDbId) and one external reference
+// (externalSource/externalId), without touching the shared ExternalReference
+// row. This is the in-code equivalent of DELETE /api/extref/delete_extref,
+// exposed for non-HTTP callers (e.g. the MCP server): that handler also
+// deletes the ExternalReference itself, which is wrong when other XBVR rows
+// link to it. Returns how many link rows were deleted (0 = no match).
+func UnlinkExtRefLink(internalTable string, internalDbId uint, externalSource string, externalId string) (int64, error) {
+	if internalTable != "actors" && internalTable != "scenes" {
+		return 0, fmt.Errorf("internalTable must be 'actors' or 'scenes', got %q", internalTable)
+	}
+	if internalDbId == 0 {
+		return 0, fmt.Errorf("internalDbId must not be 0")
+	}
+	if externalSource == "" || externalId == "" {
+		return 0, fmt.Errorf("externalSource and externalId are required")
+	}
+	var link models.ExternalReferenceLink
+	return link.DeleteByInternalAndExternal(internalTable, internalDbId, externalSource, externalId)
+}
+
 func (i ExternalReference) deleteExtRefLink(req *restful.Request, resp *restful.Response) {
 	// delete a single external_reference_link
 	var r RequestEditExtRefLink

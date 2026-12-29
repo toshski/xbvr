@@ -135,6 +135,24 @@ func (o *ExternalReferenceLink) FindByExternaID(externalSource string, externalI
 	commonDb.Preload("ExternalReference").Where(&ExternalReferenceLink{ExternalSource: externalSource, ExternalId: externalId}).Find(&o)
 }
 
+func (o *ExternalReferenceLink) FindByExternalID(externalSource string, externalId string) []ExternalReferenceLink {
+	commonDb, _ := GetCommonDB()
+	var refs []ExternalReferenceLink
+	commonDb.Preload("ExternalReference").Where(&ExternalReferenceLink{ExternalSource: externalSource, ExternalId: externalId}).Find(&refs)
+	return refs
+}
+
+// DeleteByInternalAndExternal deletes only the external_reference_link row(s).
+// The shared ExternalReference row is left in place
+func (o *ExternalReferenceLink) DeleteByInternalAndExternal(internalTable string, internalDbId uint, externalSource string, externalId string) (int64, error) {
+	commonDb, _ := GetCommonDB()
+	res := commonDb.Where(&ExternalReferenceLink{
+		InternalTable: internalTable, InternalDbId: internalDbId,
+		ExternalSource: externalSource, ExternalId: externalId,
+	}).Delete(&ExternalReferenceLink{})
+	return res.RowsAffected, res.Error
+}
+
 func (o *ExternalReference) Save() {
 	commonDb, _ := GetCommonDB()
 
