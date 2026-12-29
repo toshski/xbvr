@@ -34,6 +34,9 @@
     </div>
 
     <div class="is-divider" data-content="Sorting / Status / Release"></div>
+      <b-field  :label="$t('Filter title')" label-position="on-border" >
+        <b-input v-model="titleFilter" placeholder="Title/Stash Id/Scene Id/Internal Id" @input="debouncedSearch" custom-class="field-extra"/>
+      </b-field>
 
     <b-field :label="$t('Sort by')" label-position="on-border" :addons="true" class="field-extra">
       <div class="control is-expanded">
@@ -295,6 +298,16 @@
 import SavedSearch from './SavedSearch'
 import ky from 'ky'
 
+function debounce(func, wait) {
+  let timeout;
+  
+  return function(...args) {
+    const context = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(context, args), wait);
+  };
+}
+
 export default {
   name: 'Filters',
   components: { SavedSearch },
@@ -314,6 +327,9 @@ export default {
       groupNameDialogAction: 'create',
     }
   },
+  created() {
+    this.debouncedSearch = debounce(this.setTitleFilter, 750); // 750ms delay
+  },
   methods: {
     reloadList () {
       this.$router.push({
@@ -322,6 +338,10 @@ export default {
           q: this.$store.getters['sceneList/filterQueryParams']
         }
       })
+    },
+    setTitleFilter(){      
+      this.$store.state.sceneList.filters.titleFilter = this.titleFilter
+      this.reloadList()
     },
     getFilteredCast (text) {
       this.filteredCast = this.filters.cast.filter(option => (
@@ -569,7 +589,7 @@ export default {
           this.sites=tags
           break
       }      
-    },    
+    },
     removeConditionPrefix(txt) {
       if (txt.charAt(0)=='!' || txt.charAt(0)=='&') {
         return txt.substring(1) 
@@ -676,6 +696,15 @@ export default {
         this.$store.state.sceneList.filters.isWatched = value
         this.reloadList()
       }
+    },
+    titleFilter: {
+      get () {
+        return this.$store.state.sceneList.filters.titleFilter
+      },
+      set (value) {
+        this.$store.state.sceneList.filters.titleFilter = value
+      }
+ 
     },
     disableNewAkaGroup() {
       let akaCastCnt = 0

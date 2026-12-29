@@ -17,6 +17,7 @@ const defaultFilterState = {
   sites: [],
   tags: [],
   attributes: [],
+  actorFilter: '',
   jumpTo: '',
   min_age: 0,
   max_age: 100,  
