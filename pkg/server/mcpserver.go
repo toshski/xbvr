@@ -80,9 +80,36 @@ func setMcpDeps() mcp.Deps {
 			res := api.ListPlaylists(playlisttype)
 			return res, nil
 		},
-		ListActorExternalRef: func(ctx context.Context, actorId uint) ([]models.ExternalReferenceLink, error) {
+		ListActorExternalReferences: func(ctx context.Context, actorId uint, externalSource string) ([]models.ExternalReferenceLink, error) {
+			if externalSource != "" {
+				var link models.ExternalReferenceLink
+				return link.FindByExternalSource("actors", actorId, externalSource), nil
+			}
 			res := api.ReadExtRefs(actorId)
 			return res, nil
+		},
+		ListSceneExternalReferences: func(ctx context.Context, sceneId uint, externalSource string) ([]models.ExternalReferenceLink, error) {
+			var link models.ExternalReferenceLink
+			if externalSource != "" {
+				return link.FindByExternalSource("scenes", sceneId, externalSource), nil
+			}
+			return link.FindByInternalID("scenes", sceneId), nil
+		},
+		LookupStashDBExternalReferences: func(ctx context.Context, externalSource string, externalId string) ([]models.ExternalReferenceLink, error) {
+			var link models.ExternalReferenceLink
+			return link.FindByExternalID(externalSource, externalId), nil
+		},
+		UnlinkExternalReference: func(ctx context.Context, internalTable string, internalDbId uint, externalSource string, externalId string) (int64, error) {
+			return api.UnlinkExtRefLink(internalTable, internalDbId, externalSource, externalId)
+		},
+		LinkSceneToStashDB: func(ctx context.Context, sceneId string, stashdbId string) (models.Scene, error) {
+			return api.LinkSceneToStashDB(sceneId, stashdbId)
+		},
+		LinkActorToStashDB: func(ctx context.Context, actorId string, stashPerformerId string) (models.Actor, error) {
+			return api.LinkActorToStashDB(actorId, stashPerformerId)
+		},
+		RefreshStashDBPerformer: func(ctx context.Context, performerId string) error {
+			return api.RefreshStashPerformer(performerId)
 		},
 		Allow: func(tool string, readOnly bool) error {
 			a := config.Config.Advanced

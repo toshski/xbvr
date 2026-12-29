@@ -30,7 +30,7 @@ var playlistProj = NewProjector[models.Playlist](
 
 var externalReferenceLinkProj = NewProjector[models.ExternalReferenceLink](
 	WithDefaults[models.ExternalReferenceLink]("id", "internal_table", "internal_db_id", "internal_name_id", "external_source", "external_id"),
-	WithRelation[models.ExternalReferenceLink, models.ExternalReference]("external_reference", externalReferenceRelatedProj, func(el *models.ExternalReferenceLink) models.ExternalReference { return el.ExternalReference }),
+	WithSingleRelation[models.ExternalReferenceLink, models.ExternalReference]("external_reference", externalReferenceRelatedProj, func(el *models.ExternalReferenceLink) models.ExternalReference { return el.ExternalReference }),
 )
 
 var castRelatedProj = NewProjector[models.Actor](
@@ -46,19 +46,15 @@ var sceneProj = NewProjector[models.Scene](
 	WithRelation[models.Scene, models.Tag]("tags", tagRelatedProj, func(s *models.Scene) []models.Tag { return s.Tags }),
 	WithRelation[models.Scene, models.File]("file", fileProj, func(s *models.Scene) []models.File { return s.Files }),
 	WithRelation[models.Scene, models.SceneCuepoint]("cuepoints", cuepointRelatedProj, func(s *models.Scene) []models.SceneCuepoint { return s.Cuepoints }),
-	WithRelation[models.Scene, models.ExternalReferenceLink]("alternate_source", externalReferenceLinkRelatedProj, func(s *models.Scene) []models.ExternalReferenceLink { return s.AlternateSource }),
 )
 
 var cuepointRelatedProj = NewProjector[models.SceneCuepoint](
 	WithDefaults[models.SceneCuepoint]("id", "name", "time_start"),
 )
 
-var externalReferenceLinkRelatedProj = NewProjector[models.ExternalReferenceLink](
-	WithDefaults[models.ExternalReferenceLink]("id", "internal_table", "internal_db_id", "internal_name_id", "external_source", "external_id"),
-)
 var externalReferenceRelatedProj = NewProjector[models.ExternalReference](
 	WithDefaults[models.ExternalReference]("id", "external_source", "external_id", "external_url"),
-	WithDeny[models.ExternalReference]("udf_bool1", "udf_bool2"),
+	WithDeny[models.ExternalReference]("xbvr_links", "udf_bool1", "udf_bool2"),
 )
 
 var sceneRelatedProj = NewProjector[models.Scene](
