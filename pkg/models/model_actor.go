@@ -52,34 +52,41 @@ type Actor struct {
 
 	SceneRatingAverage string `json:"scene_rating_average" gorm:"-" `
 	AkaGroups          []Aka  `gorm:"many2many:actor_akas;" json:"aka_groups" xbvrbackup:"-"`
+	XBVRUrl            string `gorm:"-" json:"xbvr_url" xbvrbackup:"-"`
 }
 
 type RequestActorList struct {
-	DlState        optional.String   `json:"dlState"`
-	Limit          optional.Int      `json:"limit"`
-	Offset         optional.Int      `json:"offset"`
-	Lists          []optional.String `json:"lists"`
-	Cast           []optional.String `json:"cast"`
-	Sites          []optional.String `json:"sites"`
-	Tags           []optional.String `json:"tags"`
-	Attributes     []optional.String `json:"attributes"`
-	ActorFilter    optional.String   `json:"actorFilter"`
-	JumpTo         optional.String   `json:"jumpTo"`
-	MinAge         optional.Int      `json:"min_age"`
-	MaxAge         optional.Int      `json:"max_age"`
-	MinHeight      optional.Int      `json:"min_height"`
-	MaxHeight      optional.Int      `json:"max_height"`
-	MinWeight      optional.Int      `json:"min_weight"`
-	MaxWeight      optional.Int      `json:"max_weight"`
-	MinCount       optional.Int      `json:"min_count"`
-	MaxCount       optional.Int      `json:"max_count"`
-	MinAvail       optional.Int      `json:"min_avail"`
-	MaxAvail       optional.Int      `json:"max_avail"`
-	MinRating      optional.Float64  `json:"min_rating"`
-	MaxRating      optional.Float64  `json:"max_rating"`
-	MinSceneRating optional.Float64  `json:"min_scene_rating"`
-	MaxSceneRating optional.Float64  `json:"max_scene_rating"`
-	Sort           optional.String   `json:"sort"`
+	DlState         optional.String   `json:"dlState"`
+	Limit           optional.Int      `json:"limit"`
+	Offset          optional.Int      `json:"offset"`
+	Lists           []optional.String `json:"lists"`
+	Cast            []optional.String `json:"cast"`
+	Sites           []optional.String `json:"sites"`
+	Tags            []optional.String `json:"tags"`
+	Attributes      []optional.String `json:"attributes"`
+	ActorFilter     optional.String   `json:"actorFilter"`
+	JumpTo          optional.String   `json:"jumpTo"`
+	MinAge          optional.Int      `json:"min_age"`
+	MaxAge          optional.Int      `json:"max_age"`
+	MinHeight       optional.Int      `json:"min_height"`
+	MaxHeight       optional.Int      `json:"max_height"`
+	MinWeight       optional.Int      `json:"min_weight"`
+	MaxWeight       optional.Int      `json:"max_weight"`
+	MinCount        optional.Int      `json:"min_count"`
+	MaxCount        optional.Int      `json:"max_count"`
+	MinAvail        optional.Int      `json:"min_avail"`
+	MaxAvail        optional.Int      `json:"max_avail"`
+	MinRating       optional.Float64  `json:"min_rating"`
+	MaxRating       optional.Float64  `json:"max_rating"`
+	MinSceneRating  optional.Float64  `json:"min_scene_rating"`
+	MaxSceneRating  optional.Float64  `json:"max_scene_rating"`
+	Sort            optional.String   `json:"sort"`
+	MCPSortSQL      optional.String   `json:"-"` // order by clause, used if Sort is not a builtin sort. Not available from the API
+	FilterSQL       optional.String   `json:"-"`
+	DateCreatedFrom optional.String   `json:"dateCreatedFrom"`
+	DatedCreatedTo  optional.String   `json:"dateCreatedTo"`
+	DateUpdatedFrom optional.String   `json:"dateUpdatedFrom"`
+	DateUpdatedTo   optional.String   `json:"dateUpdatedTo"`
 }
 type ResponseActorList struct {
 	Results            int     `json:"results"`
@@ -152,12 +159,12 @@ func QueryActorFull(r RequestActorList) ResponseActorList {
 	r.Limit = optional.NewInt(100)
 	r.Offset = optional.NewInt(0)
 
-	q := QueryActors(r, true)
+	q, _ := QueryActors(r, true)
 	actors = q.Actors
 
 	for len(actors) < q.Results {
 		r.Offset = optional.NewInt(len(actors))
-		q := QueryActors(r, true)
+		q, _ := QueryActors(r, true)
 		actors = append(actors, q.Actors...)
 	}
 
@@ -165,7 +172,7 @@ func QueryActorFull(r RequestActorList) ResponseActorList {
 	return q
 }
 
-func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
+func QueryActors(r RequestActorList, enablePreload bool) (ResponseActorList, error) {
 	limit := r.Limit.OrElse(100)
 	offset := r.Offset.OrElse(0)
 
@@ -175,6 +182,31 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	tx := commonDb.Model(&actors)
 
 	var out ResponseActorList
+	if r.FilterSQL.Present() {
+		tx = tx.Where(r.FilterSQL.OrElse(""))
+	}
+	nextDay := func(s string) (string, error) {
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			return "", err
+		}
+		return t.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
+
+	if r.DateCreatedFrom.Present() {
+		tx = tx.Where("actors.created_at >= ?", r.DateCreatedFrom.OrElse(""))
+	}
+	if r.DatedCreatedTo.Present() {
+		next, _ := nextDay(r.DatedCreatedTo.OrElse(""))
+		tx = tx.Where("actors.created_at < ?", next)
+	}
+	if r.DateUpdatedFrom.Present() {
+		tx = tx.Where("actors.updated_at >= ?", r.DateUpdatedFrom.OrElse(""))
+	}
+	if r.DateUpdatedTo.Present() {
+		next, _ := nextDay(r.DateUpdatedTo.OrElse(""))
+		tx = tx.Where("actors.updated_at < ?", next)
+	}
 
 	for _, i := range r.Lists {
 		if i.OrElse("") == "watchlist" {
@@ -304,7 +336,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 			if truefalse {
 				where = "(select count(*) from external_reference_links " + erlAlias + " where " + erlAlias + ".internal_db_id = actors.id and " + erlAlias + ".`external_source` = 'stashdb performer') > 1"
 			} else {
-				where = "(select count(*) from external_reference_links " + erlAlias + " where " + erlAlias + ".internal_db_id = actors.id and " + erlAlias + ".`external_source` = 'stashdb performer') < 1"
+				where = "(select count(*) from external_reference_links " + erlAlias + " where " + erlAlias + ".internal_db_id = actors.id and " + erlAlias + ".`external_source` = 'stashdb performer') <= 1"
 			}
 		case "Rating 0", "Rating .5", "Rating 1", "Rating 1.5", "Rating 2", "Rating 2.5", "Rating 3", "Rating 3.5", "Rating 4", "Rating 4.5", "Rating 5":
 			if truefalse {
@@ -441,7 +473,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	}
 
 	switch r.Sort.OrElse("") {
-	case "name_asc":
+	case "name_asc", "":
 		tx = tx.Order("name asc")
 	case "name_desc":
 		tx = tx.Order("name desc")
@@ -490,7 +522,7 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 		tx = tx.
 			Order("actors.`avail_count` desc, actors.name")
 	default:
-		tx = tx.Order("name asc")
+		tx = tx.Order(r.MCPSortSQL.OrElse("name asc"))
 	}
 
 	tx.Group("actors.id").
@@ -519,11 +551,12 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 	(select AVG(s.star_rating) scene_avg from scene_cast sc join scenes s on s.id=sc.scene_id where sc.actor_id =actors.id and s.star_rating > 0 and is_hidden=0) as scene_rating_average	
 	`)
 
-	tx.Limit(limit).
+	err := tx.Limit(limit).
 		Offset(offset).
-		Find(&out.Actors)
+		Find(&out.Actors).
+		Error
 
-	return out
+	return out, err
 }
 
 func (o *Actor) GetIfExist(id string) error {

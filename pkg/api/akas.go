@@ -71,9 +71,6 @@ func (i AkaResource) WebService() *restful.WebService {
 }
 
 func (i AkaResource) createAkaGroup(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	//Get request data
 	var r RequestEditAkaMembers
 	err := req.ReadEntity(&r)
@@ -81,6 +78,14 @@ func (i AkaResource) createAkaGroup(req *restful.Request, resp *restful.Response
 		log.Error(err)
 		return
 	}
+
+	ret, createResp := CreateAkaGroup(r)
+	resp.WriteHeaderAndEntity(ret, createResp)
+}
+
+func CreateAkaGroup(r RequestEditAkaMembers) (int, *ResponseAka) {
+	db, _ := models.GetDB()
+	defer db.Close()
 
 	//Construct aka record
 	var aka models.Aka
@@ -132,8 +137,7 @@ func (i AkaResource) createAkaGroup(req *restful.Request, resp *restful.Response
 			Aka:    aka,
 		}
 		RefreshAka(&aka)
-		resp.WriteHeaderAndEntity(ret, createResp)
-		return
+		return ret, createResp
 	}
 
 	RefreshAka(&aka)
@@ -143,13 +147,10 @@ func (i AkaResource) createAkaGroup(req *restful.Request, resp *restful.Response
 	}
 
 	externalreference.LinkOnXbvrAkaGroups()
-	resp.WriteHeaderAndEntity(http.StatusOK, createResp)
+	return http.StatusOK, createResp
 }
 
 func (i AkaResource) deleteAka(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	var r RequestDeleteAka
 	err := req.ReadEntity(&r)
 	if err != nil {
@@ -157,7 +158,21 @@ func (i AkaResource) deleteAka(req *restful.Request, resp *restful.Response) {
 		return
 	}
 
+	aka, err := DeleteAka(r)
+	if err != nil {
+		log.Error(err)
+		resp.WriteHeaderAndEntity(http.StatusNotFound, nil)
+		return
+	}
+	resp.WriteHeaderAndEntity(http.StatusOK, aka)
+}
+
+func DeleteAka(r RequestDeleteAka) (models.Aka, error) {
+	db, _ := models.GetDB()
+	defer db.Close()
+
 	var aka models.Aka
+	var err error
 	if r.AkaID != 0 {
 		err = db.First(&aka, r.AkaID).Error
 	} else {
@@ -172,20 +187,18 @@ func (i AkaResource) deleteAka(req *restful.Request, resp *restful.Response) {
 	}
 
 	if err != nil {
-		log.Error(err)
-		resp.WriteHeaderAndEntity(http.StatusNotFound, nil)
-		return
+		return aka, err
 	}
 
 	db.Model(&aka).Association("Akas").Clear() // delete aka links with actors
 	db.Delete(&aka)
-	defer resp.WriteHeaderAndEntity(http.StatusOK, aka)
 
 	var akaActor models.Actor
 	akaActor.ID = aka.AkaActorId
 	db.Model(&akaActor).Association("Scenes").Clear() // delete scene links with aka
 	db.Delete(&akaActor)                              // delete aka actor
 	aka.UpdateAkaSceneCastRecords()
+	return aka, nil
 }
 
 func (i AkaResource) getAkas(req *restful.Request, resp *restful.Response) {
@@ -214,9 +227,6 @@ func (i AkaResource) getAka(req *restful.Request, resp *restful.Response) {
 }
 
 func (i AkaResource) removeFromAkaGroup(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	//Get request data
 	var r RequestEditAkaMembers
 	err := req.ReadEntity(&r)
@@ -225,9 +235,15 @@ func (i AkaResource) removeFromAkaGroup(req *restful.Request, resp *restful.Resp
 		return
 	}
 
+	resp.WriteHeaderAndEntity(http.StatusOK, RemoveFromAkaGroup(r))
+}
+
+func RemoveFromAkaGroup(r RequestEditAkaMembers) *ResponseAka {
+	db, _ := models.GetDB()
+	defer db.Close()
+
 	var aka models.Aka
 	var errors []string
-	ret := http.StatusOK
 
 	akaActorName := ""
 	for _, a := range r.Actors {
@@ -256,8 +272,7 @@ func (i AkaResource) removeFromAkaGroup(req *restful.Request, resp *restful.Resp
 			Status: "A Group needs at least 2 actors. Delete the group instead",
 			Aka:    aka,
 		}
-		resp.WriteHeaderAndEntity(ret, createResp)
-		return
+		return createResp
 	}
 
 	for _, actor := range r.Actors {
@@ -284,22 +299,18 @@ func (i AkaResource) removeFromAkaGroup(req *restful.Request, resp *restful.Resp
 			Status: strings.Join(errors, ","),
 			Aka:    aka,
 		}
-		resp.WriteHeaderAndEntity(ret, createResp)
-		return
+		return createResp
 	}
 
 	createResp := &ResponseAka{
 		Aka: aka,
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, createResp)
+	return createResp
 
 }
 
 func (i AkaResource) addToAkaGroup(req *restful.Request, resp *restful.Response) {
-	db, _ := models.GetDB()
-	defer db.Close()
-
 	//Get request data
 	var r RequestEditAkaMembers
 	err := req.ReadEntity(&r)
@@ -308,11 +319,17 @@ func (i AkaResource) addToAkaGroup(req *restful.Request, resp *restful.Response)
 		return
 	}
 
+	resp.WriteHeaderAndEntity(http.StatusOK, AddToAkaGroup(r))
+}
+
+func AddToAkaGroup(r RequestEditAkaMembers) *ResponseAka {
+	db, _ := models.GetDB()
+	defer db.Close()
+
 	//Construct aka record
 	var aka models.Aka
 	var tmpActor models.Actor
 	var errors []string
-	ret := http.StatusOK
 
 	akaActorName := ""
 	actorCnt := 0
@@ -368,15 +385,14 @@ func (i AkaResource) addToAkaGroup(req *restful.Request, resp *restful.Response)
 			Status: strings.Join(errors, ","),
 			Aka:    aka,
 		}
-		resp.WriteHeaderAndEntity(ret, createResp)
-		return
+		return createResp
 	}
 
 	createResp := &ResponseAka{
 		Aka: aka,
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, createResp)
+	return createResp
 
 }
 func RefreshAka(aka *models.Aka) {

@@ -55,7 +55,7 @@ func (o *Aka) UpdateAkaSceneCastRecords() {
 	// 	The Raw Sql used is compatible between mysql & sqlite
 
 	// add missing scene_cast records for aka actors
-	commonDb.Exec(`
+	err := commonDb.Exec(`
 	insert into scene_cast 
 	select distinct sc.scene_id, a.aka_actor_id 
 	from akas a 
@@ -63,28 +63,36 @@ func (o *Aka) UpdateAkaSceneCastRecords() {
 	join scene_cast sc on sc.actor_id = aa.actor_id
 	left join scene_cast sc2 on sc2.scene_id = sc.scene_id  and sc2.actor_id = a.aka_actor_id 
 	where sc2.actor_id is NULL 
-	`)
+	`).Error
+	if err != nil {
+		log.Errorf("Error adding aka groups to scenes: %s", err)
+	}
 
 	// delete scene_cast records for aka actors that have been removed
-	commonDb.Exec(`
-		with SceneIds as (
-			select distinct a.id, sc.scene_id
-			from akas a 
-			join actor_akas aa on aa.aka_id =a.id 
-			join scene_cast sc on sc.actor_id=aa.actor_id
-			),
-		DeleteRows as (
-			select distinct a.aka_actor_id, sc.scene_id  from akas a
-			join scene_cast sc on sc.actor_id=a.aka_actor_id 
-			left join SceneIds si on si.id=a.id and sc.scene_id= si.scene_id
-			where si.scene_id is null
+	// MariaDB does not support "with" on a delete before version 12.3, so subqueries are used instead.
+	// MySQL needs the extra level of subquery, as it reads the same table that it is deleting from
+	// Changed to use "not exists" for a performance improvement, joining to a subquery was much slower on a large database
+	err = commonDb.Exec(`
+	delete from scene_cast
+	where actor_id in (select aka_actor_id from akas)
+	and (scene_id, actor_id) in (
+		select DeleteRows.scene_id, DeleteRows.aka_actor_id
+		from (
+			select distinct sc.scene_id, a.aka_actor_id
+			from akas a
+			join scene_cast sc on sc.actor_id = a.aka_actor_id
+			where not exists (
+				select 1
+				from actor_akas aa
+				join scene_cast sc2 on sc2.actor_id = aa.actor_id
+				where aa.aka_id = a.id and sc2.scene_id = sc.scene_id
 			)
-		delete from scene_cast
-		where EXISTS (
-		Select 1 from DeleteRows
-		WHERE DeleteRows.scene_id=scene_cast.scene_id  
-			AND DeleteRows.aka_actor_id=scene_cast.actor_id
-			`)
+		) DeleteRows
+	)
+	`).Error
+	if err != nil {
+		log.Errorf("Error removing aka groups from scenes: %s", err)
+	}
 
 	var actor Actor
 	actor.CountActorTags()
