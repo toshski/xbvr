@@ -15,6 +15,13 @@ const state = {
     autoLimitScraping: true,
     ignoreReleasedBefore: null,
     collectorConfigs: null,
+    mcpEnabledStatus: false,
+    mcpReadOnly: true,
+    mcpDisabledTools: '',
+		mcpUpdateTools:'',
+    mcpAlternateUrl:'',
+    mcpToken:'',
+    mcpEnableLogging: false,
   }
 }
 
@@ -43,6 +50,13 @@ const actions = {
         state.advanced.useAltSrcInScriptFilters = data.config.advanced.useAltSrcInScriptFilters
         state.advanced.autoLimitScraping = data.config.advanced.autoLimitScraping
         state.advanced.ignoreReleasedBefore = data.config.advanced.ignoreReleasedBefore
+        state.advanced.mcpEnabledStatus = data.config.advanced.mcpEnabledStatus
+        state.advanced.mcpReadOnly = data.config.advanced.mcpReadOnly
+        state.advanced.mcpDisabledTools=data.config.advanced.mcpDisabledTools
+        state.advanced.mcpUpdateTools=data.config.advanced.mcpUpdateTools
+        state.advanced.mcpAlternateUrl=data.config.advanced.mcpAlternateUrl
+        state.advanced.mcpToken=data.config.advanced.mcpToken
+        state.advanced.mcpEnableLogging=data.config.advanced.mcpEnableLogging
         state.loading = false
       })
   },
@@ -63,6 +77,11 @@ const actions = {
         state.advanced.useAltSrcInScriptFilters = data.useAltSrcInScriptFilters
         state.advanced.autoLimitScraping = data.autoLimitScraping
         state.advanced.ignoreReleasedBefore = data.ignoreReleasedBefore
+        state.advanced.mcpEnabledStatus = data.mcpEnabledStatus
+        state.advanced.mcpReadOnly = data.mcpReadOnly
+        state.advanced.mcpDisabledTools=data.mcpDisabledTools        
+        state.advanced.mcpAlternateUrl=data.mcpAlternateUrl
+        state.advanced.mcpToken=data.mcpToken
         state.loading = false
       })
   }

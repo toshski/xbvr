@@ -11,6 +11,7 @@
             <b-tab-item :label="$t('Alternate Sites')"/>
             <b-tab-item :label="$t('Proxy')"/>
             <b-tab-item :label="$t('Cookies/Headers')"/>
+            <b-tab-item :label="$t('MCP Server')"/>
       </b-tabs>
 
       <!-- Screen Details Tab -->
@@ -263,6 +264,44 @@
           </section>
         </div>
       </div>
+        
+        <!-- MCP Server settings-->
+      <div class="columns" v-if="activeTab == 6">
+        <div class="column">
+          <section>
+            <b-field>
+              <b-switch v-model="mcpEnabledStatus" type="is-default">Enable MCP Server</b-switch>
+            </b-field>
+            <b-field>
+              <b-switch v-model="mcpReadOnly" type="is-default">Read Only Requests</b-switch>
+            </b-field>
+            <b-tooltip class="full-width-tooltip" :label="$t('Toggle Read-Only on to refresh the default list of tools available')" :delay="500" type="is-warning">
+              <b-field label="Disabled Update Tools">
+                <b-input v-model="mcpDisabledTools" :placeholder="$t('Disabled Update Tool List (comma separated)')">
+                </b-input>
+              </b-field>
+            </b-tooltip>
+            <b-tooltip class="full-width-tooltip" :label="$t('Alternate url, if Ai generated url are not reachable')" :delay="500" type="is-warning" >
+              <b-field label="Alternate Host Xbvr Url">
+                <b-input v-model="mcpAlternateUrl" :placeholder="$t('eg http://192.168.1.10:9999')">                
+                </b-input>
+              </b-field>
+            </b-tooltip>
+            <b-tooltip class="full-width-tooltip" :label="$t('MCP Token (optional), required in request Authorisation Header if set')" :delay="500" type="is-warning" >
+              <b-field label="Authentication Token">
+                <b-input v-model="mcpToken" :placeholder="$t('Optional: Any secret phrase you want')" expanded></b-input>
+                <b-button size="is-small" @click="generateToken"  style="margin-left: .25em; flex-shrink: 0;">Refresh</b-button>
+              </b-field>
+            </b-tooltip>
+            <b-field label="Logging">
+              <b-switch v-model="mcpEnableLogging" type="is-default">Enable Logging</b-switch>
+            </b-field>
+            <b-field>
+              <b-button type="is-primary" @click="save">Save</b-button>
+            </b-field>
+          </section>
+        </div>
+      </div>
 
     </div>
   </div>
@@ -450,6 +489,19 @@ export default {
       this.kvName=""
       this.$store.dispatch('optionsAdvanced/load')
     },
+    generateToken() {
+      const bytes = new Uint8Array(32) // 256 bits
+      crypto.getRandomValues(bytes)
+
+      let bin = ''
+      bytes.forEach(b => { bin += String.fromCharCode(b) })
+
+      // base64url, no padding: 43 chars, safe in headers, shells and config files
+      this.mcpToken= btoa(bin)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')
+    }
   },
   computed: {
     showInternalSceneId: {
@@ -589,11 +641,69 @@ export default {
     },
     isLoading: function () {
       return this.$store.state.optionsAdvanced.loading
-    }
+    },
+    mcpEnabledStatus: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpEnabledStatus
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpEnabledStatus = value
+      }
+    },
+    mcpReadOnly: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpReadOnly
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpReadOnly = value
+        if (value) {
+          this.mcpDisabledTools = this.$store.state.optionsAdvanced.advanced.mcpUpdateTools
+        }
+      }
+    },
+    mcpDisabledTools: {
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpDisabledTools
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpDisabledTools = value
+      }
+    },
+    mcpAlternateUrl:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpAlternateUrl
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpAlternateUrl = value
+      }
+    },
+    mcpToken:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpToken
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpToken = value
+      }
+    },
+    mcpEnableLogging:{
+      get () {
+        return this.$store.state.optionsAdvanced.advanced.mcpEnableLogging
+      },
+      set (value) {
+        this.$store.state.optionsAdvanced.advanced.mcpEnableLogging = value
+      }
+    },
   }
 }
 </script>
 
 <style scoped>
-
+  .full-width-tooltip.b-tooltip,
+  .full-width-tooltip .tooltip-trigger {
+    display: flex;
+    width: 100%;
+  }
+  .full-width-tooltip .tooltip-trigger > .field {
+    width: 100%;
+  }
 </style>

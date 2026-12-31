@@ -26,6 +26,7 @@ import (
 	"github.com/xbapps/xbvr/pkg/api"
 	"github.com/xbapps/xbvr/pkg/common"
 	"github.com/xbapps/xbvr/pkg/config"
+	"github.com/xbapps/xbvr/pkg/mcp"
 	"github.com/xbapps/xbvr/pkg/migrations"
 	"github.com/xbapps/xbvr/pkg/models"
 	"github.com/xbapps/xbvr/pkg/session"
@@ -47,6 +48,25 @@ func authHandle(pattern string, authEnabled bool, authSecret auth.SecretProvider
 	} else {
 		http.Handle(pattern, http.StripPrefix(pattern, handler))
 	}
+}
+
+// mcpAuthHandle uses the UI login for the MCP endpoint, unless an MCP token is set. Both use the
+// Authorization header, so only one can be checked. The token itself is checked by mcp.Handler
+func mcpAuthHandle(pattern string, authEnabled bool, authSecret auth.SecretProvider, handler http.Handler) {
+	uiAuthHandler := handler
+	if authEnabled {
+		authenticator := auth.NewBasicAuthenticator("default", authSecret)
+		uiAuthHandler = authenticator.Wrap(func(res http.ResponseWriter, req *auth.AuthenticatedRequest) {
+			handler.ServeHTTP(res, &req.Request)
+		})
+	}
+	http.HandleFunc(pattern, func(res http.ResponseWriter, req *http.Request) {
+		if config.Config.Advanced.McpToken != "" {
+			handler.ServeHTTP(res, req)
+			return
+		}
+		uiAuthHandler.ServeHTTP(res, req)
+	})
 }
 
 func StartServer(version, commit, branch, date string) {
@@ -139,6 +159,16 @@ func StartServer(version, commit, branch, date string) {
 
 	// Static files
 	authHandle("/ui/", common.IsUIAuthEnabled(), common.GetUISecret, http.FileServer(ui.GetFileSystem(common.EnvConfig.Debug)))
+
+	//reset the list of mcp update tools, will get rebuild in addTools
+	config.Config.Advanced.McpUpdateTools = ""
+	config.SaveConfig()
+	deps := setMcpDeps()
+
+	mcpAuthHandle("/mcp", common.IsUIAuthEnabled(), common.GetUISecret,
+		mcp.Handler(deps, nil, func() bool {
+			return config.Config.Advanced.McpEnabledStatus
+		}))
 
 	// Imageproxy
 	r := mux.NewRouter()

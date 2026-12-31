@@ -1,10 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
+	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +30,7 @@ import (
 type RequestToggleList struct {
 	SceneID string `json:"scene_id"`
 	List    string `json:"list"`
+	Value   *bool  `json:"value,omitempty"`
 }
 
 type RequestSceneCuepoint struct {
@@ -246,8 +251,11 @@ func (i SceneResource) deleteScene(req *restful.Request, resp *restful.Response)
 	db.Delete(&scene)
 	resp.WriteHeaderAndEntity(http.StatusOK, scene)
 }
-
 func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) {
+	resp.WriteHeaderAndEntity(http.StatusOK, GetFilters(req.QueryParameter("is_available"), req.QueryParameter("is_accessible")))
+
+}
+func GetFilters(is_available string, is_accessible string) ResponseGetFilters {
 	db, _ := models.GetDB()
 	defer db.Close()
 
@@ -259,15 +267,15 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		Preload("Tags").
 		Preload("Files")
 
-	if req.QueryParameter("is_available") != "" {
-		q_is_available, err := strconv.ParseBool(req.QueryParameter("is_available"))
+	if is_available != "" {
+		q_is_available, err := strconv.ParseBool(is_available)
 		if err == nil {
 			tx = tx.Where("is_available = ?", q_is_available)
 		}
 	}
 
-	if req.QueryParameter("is_accessible") != "" {
-		q_is_accessible, err := strconv.ParseBool(req.QueryParameter("is_accessible"))
+	if is_accessible != "" {
+		q_is_accessible, err := strconv.ParseBool(is_accessible)
 		if err == nil {
 			tx = tx.Where("is_accessible = ?", q_is_accessible)
 		}
@@ -452,7 +460,7 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		outCuepoints = append(outCuepoints, r.Result)
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetFilters{
+	return ResponseGetFilters{
 		Tags:          outTags,
 		Cast:          outCast,
 		Sites:         outSites,
@@ -460,7 +468,7 @@ func (i SceneResource) getFilters(req *restful.Request, resp *restful.Response) 
 		Volumes:       outVolumes,
 		Attributes:    outAttributes,
 		Cuepoints:     outCuepoints,
-	})
+	}
 }
 
 func (i SceneResource) getScene(req *restful.Request, resp *restful.Response) {
@@ -501,50 +509,65 @@ func (i SceneResource) toggleList(req *restful.Request, resp *restful.Response) 
 		log.Error(err)
 		return
 	}
+	ToggleSceneFlags(r)
+
+}
+func ToggleSceneFlags(r RequestToggleList) int {
 
 	if r.SceneID == "" && r.List == "" {
-		return
+		return http.StatusNotFound
 	}
 
 	db, _ := models.GetDB()
 	defer db.Close()
 
 	var scene models.Scene
-	err = scene.GetIfExist(r.SceneID)
+	err := scene.GetIfExist(r.SceneID)
 	if err != nil {
 		log.Error(err)
-		return
+		return http.StatusNotFound
+	}
+
+	// if adding or changing flags, also update the description for the set_scene_flag mcp tool
+	setFlag := func(field bool, newValue *bool) bool {
+		if newValue != nil {
+			field = *r.Value
+		} else {
+			field = !field
+		}
+		return field
 	}
 
 	if r.List == "watchlist" {
-		scene.Watchlist = !scene.Watchlist
+		scene.Watchlist = setFlag(scene.Watchlist, r.Value)
 	}
 
 	if r.List == "trailerlist" {
-		scene.Trailerlist = !scene.Trailerlist
+		scene.Trailerlist = setFlag(scene.Trailerlist, r.Value)
 	}
 
 	if r.List == "favourite" {
-		scene.Favourite = !scene.Favourite
+		scene.Favourite = setFlag(scene.Favourite, r.Value)
 	}
 
 	if r.List == "needs_update" {
-		scene.NeedsUpdate = !scene.NeedsUpdate
+		scene.NeedsUpdate = setFlag(scene.NeedsUpdate, r.Value)
 	}
 
 	if r.List == "watched" {
-		scene.IsWatched = !scene.IsWatched
+		scene.IsWatched = setFlag(scene.IsWatched, r.Value)
 	}
 
 	if r.List == "is_hidden" {
-		scene.IsHidden = !scene.IsHidden
+		scene.IsHidden = setFlag(scene.IsHidden, r.Value)
 	}
 
 	if r.List == "wishlist" && !scene.IsAvailable {
-		scene.Wishlist = !scene.Wishlist
+		scene.Wishlist = setFlag(scene.Wishlist, r.Value)
 	}
 
 	scene.Save()
+	return http.StatusOK
 }
 
 func (i SceneResource) getSearchFields(req *restful.Request, resp *restful.Response) {
@@ -604,10 +627,27 @@ func (i SceneResource) getSearchFields(req *restful.Request, resp *restful.Respo
 
 func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Response) {
 	q := req.QueryParameter("q")
+	scenes, _, _ := SearchSceneIndex(q, 25)
 
+	// When matching a specific file, promote scenes whose length is close to the file's.
+	// A duration match within about a minute is a strong signal that the text query alone
+	// (a cleaned-up filename) often misses.
+	if fileID := req.QueryParameter("fileId"); fileID != "" {
+		db, _ := models.GetDB()
+		defer db.Close()
+		var f models.File
+		if db.Select("video_duration").Where("id = ?", fileID).First(&f).Error == nil {
+			boostByDuration(scenes, f.VideoDuration)
+			sort.SliceStable(scenes, func(a, b int) bool { return scenes[a].Score > scenes[b].Score })
+		}
+	}
+
+	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetScenes{Results: len(scenes), Scenes: scenes})
+}
+func SearchSceneIndex(q string, size int) ([]models.Scene, error, uint64) {
 	db, _ := models.GetDB()
 	defer db.Close()
-	var scenes []models.Scene
+	scenes := make(map[int]models.Scene)
 
 	if strings.HasPrefix(q, "http") {
 		// if searching for a link, see if it is in the external ref table for scene alternate source
@@ -618,22 +658,22 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 		// see if the url matches a scrapped scene
 		scene.GetIfExistURL(q)
 		if scene.ID != 0 {
-			scenes = append(scenes, scene)
+			scenes[int(scene.ID)] = scene
 		}
 	}
 
 	// if searching for a path/filename
 	lastslash := strings.LastIndex(q, "\\")
-	path := ""
+	urlpath := ""
 	filename := q
 	if lastslash > -1 {
-		path = strings.ReplaceAll(q[:lastslash], "\\", "_") // change backslash to _, backslash doesn't seem to work with SQL Like, replace with _ (single character)
+		urlpath = strings.ReplaceAll(q[:lastslash], "\\", "_") // change backslash to _, backslash doesn't seem to work with SQL Like, replace with _ (single character)
 		filename = q[lastslash+1:]
 	}
 
 	var fileScenes []models.File
-	if path != "" {
-		db.Where("path like ? and filename like ? and scene_id > 0", "%"+path+"%", "%"+filename+"%").Find(&fileScenes)
+	if urlpath != "" {
+		db.Where("path like ? and filename like ? and scene_id > 0", "%"+urlpath+"%", "%"+filename+"%").Find(&fileScenes)
 	} else {
 		db.Where("filename like ? and scene_id > 0", "%"+filename+"%").Find(&fileScenes)
 	}
@@ -642,7 +682,7 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 		var scene models.Scene
 		scene.GetIfExistByPK(file.SceneID)
 		if scene.ID != 0 {
-			scenes = append(scenes, scene)
+			scenes[int(scene.ID)] = scene
 		}
 	}
 
@@ -650,7 +690,7 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 	idx, err := tasks.NewIndex("scenes")
 	if err != nil {
 		log.Error(err)
-		return
+		return nil, err, 0
 	}
 	if strings.HasPrefix(q, "http") {
 		// if searching for a link, see if it is in the external ref table for scene alternate source
@@ -662,13 +702,38 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 		// see if the url matches a scrapped scene
 		scene.GetIfExistURL(q)
 		if scene.ID != 0 {
-			scenes = append(scenes, scene)
+			scenes[int(scene.ID)] = scene
 		} else {
-			db.Preload("XbvrLinks").Where("(external_source like 'alternate scene %' or external_source = 'stashdb scene') and external_url = ?", q).First(&extref)
+			db.Preload("XbvrLinks").Where("external_url = ?", q).First(&extref)
 			for _, link := range extref.XbvrLinks {
 				if link.InternalTable == "scenes" {
 					scene.GetIfExistByPK(link.InternalDbId)
-					scenes = append(scenes, scene)
+					scenes[int(scene.ID)] = scene
+				}
+				if link.InternalTable == "actors" {
+					// find xbvr scenes for the actor
+					var actor models.Actor
+					db.Preload("Scenes").Where("id = ?", link.InternalDbId).Find(&actor)
+					if actor.ID != 0 {
+						for _, scene := range actor.Scenes {
+							scene.GetIfExistByPK(scene.ID)
+							scenes[int(scene.ID)] = scene
+						}
+					}
+				}
+			}
+			// find extref scenes for the actors, in case the actor is not linked
+			var actorScenes []models.ExternalReference
+			if u, err := url.Parse(q); err == nil {
+				db.Preload("XbvrLinks").Where("external_source = 'stashdb scene' and external_data like ?", "%"+path.Base(u.Path)+"%").Find(&actorScenes)
+			}
+			for _, extscene := range actorScenes {
+				for _, sceneLink := range extscene.XbvrLinks {
+					var s models.Scene
+					s.GetIfExistByPK(sceneLink.InternalDbId)
+					if s.ID > 0 {
+						scenes[int(s.ID)] = s
+					}
 				}
 			}
 		}
@@ -686,13 +751,13 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 	searchRequest.Fields = []string{"Id", "title", "cast", "site", "description"}
 	searchRequest.IncludeLocations = true
 	searchRequest.From = 0
-	searchRequest.Size = 25
+	searchRequest.Size = size
 	searchRequest.SortBy([]string{"-_score"})
 
 	searchResults, err := idx.Bleve.Search(searchRequest)
 	if err != nil {
 		log.Error(err)
-		return
+		return nil, err, 0
 	}
 
 	for _, v := range searchResults.Hits {
@@ -703,21 +768,26 @@ func (i SceneResource) searchSceneIndex(req *restful.Request, resp *restful.Resp
 		}
 
 		scene.Score = v.Score
-		scenes = append(scenes, scene)
-	}
-
-	// When matching a specific file, promote scenes whose length is close to the file's.
-	// A duration match within about a minute is a strong signal that the text query alone
-	// (a cleaned-up filename) often misses.
-	if fileID := req.QueryParameter("fileId"); fileID != "" {
-		var f models.File
-		if db.Select("video_duration").Where("id = ?", fileID).First(&f).Error == nil {
-			boostByDuration(scenes, f.VideoDuration)
-			sort.SliceStable(scenes, func(a, b int) bool { return scenes[a].Score > scenes[b].Score })
+		if _, ok := scenes[int(scene.ID)]; !ok {
+			scenes[int(scene.ID)] = scene
 		}
 	}
 
-	resp.WriteHeaderAndEntity(http.StatusOK, ResponseGetScenes{Results: len(scenes), Scenes: scenes})
+	sceneList := make([]models.Scene, 0, len(scenes))
+	for _, s := range scenes {
+		if s.Score == 0 {
+			s.Score = 99999
+		}
+		sceneList = append(sceneList, s)
+	}
+
+	slices.SortFunc(sceneList, func(a, b models.Scene) int {
+		if c := cmp.Compare(b.Score, a.Score); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return sceneList, nil, searchResults.Total
 }
 
 // Duration-match tuning for file→scene matching. Scene.Duration is stored in whole
@@ -831,16 +901,24 @@ func (i SceneResource) rateScene(req *restful.Request, resp *restful.Response) {
 		return
 	}
 
+	scene, err := RateScene(sceneId, r)
+	if err == nil {
+		resp.WriteHeaderAndEntity(http.StatusOK, scene)
+	} else {
+		resp.WriteHeaderAndEntity(http.StatusInternalServerError, scene)
+	}
+}
+func RateScene(sceneId int, r RequestSetSceneRating) (models.Scene, error) {
 	var scene models.Scene
 	db, _ := models.GetDB()
-	err = scene.GetIfExistByPK(uint(sceneId))
+	defer db.Close()
+	err := scene.GetIfExistByPK(uint(sceneId))
 	if err == nil {
 		scene.StarRating = r.Rating
 		scene.Save()
 	}
-	db.Close()
 
-	resp.WriteHeaderAndEntity(http.StatusOK, scene)
+	return scene, err
 }
 
 func (i SceneResource) selectScript(req *restful.Request, resp *restful.Response) {
@@ -1031,6 +1109,10 @@ func castContains(arr []models.Actor, val interface{}) bool {
 }
 
 func ProcessTagChanges(scene *models.Scene, tags *[]string, db *gorm.DB) {
+	if db == nil {
+		db, _ = models.GetDB()
+		defer db.Close()
+	}
 	var diffs []string
 
 	newTags := make([]models.Tag, 0)
