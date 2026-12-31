@@ -65,7 +65,7 @@ func (o *TagGroup) UpdateSceneTagRecords() {
 	// 	The Raw Sql used is compatible between mysql & sqlite
 
 	// add missing scene_cast records for tag groups
-	db.Exec(`
+	err := db.Exec(`
 	insert into scene_tags
 	select distinct st.scene_id, tg.tag_group_tag_id 
 	from tag_groups tg
@@ -73,29 +73,36 @@ func (o *TagGroup) UpdateSceneTagRecords() {
 	join scene_tags st on st.tag_id = tgt.tag_id 
 	left join scene_tags st2 on st2.scene_id = st.scene_id  and st2.tag_id  = tg.tag_group_tag_id
 	where st2.tag_id is NULL 
-	`)
+	`).Error
+	if err != nil {
+		log.Errorf("Error adding tag groups to scenes: %s", err)
+	}
 
 	// delete scene_tags for tag groups that have been removed
-	db.Exec(`
-	with SceneIds as (
-		select distinct tg.id, st.scene_id
-			from tag_groups tg  
-			join tag_group_tags tgt on tgt.tag_group_id =tg.id 
-			join scene_tags st on st.tag_id=tgt.tag_id 
-			),
-		DeleteRows as (
-			select distinct tg.tag_group_tag_id, st.scene_id  from tag_groups tg
-			join scene_tags st on st.tag_id=tg.tag_group_tag_id  
-			left join SceneIds si on si.id=tg.id and st.scene_id= si.scene_id
-			where si.scene_id is null
-		)
-		delete from scene_tags
-		where EXISTS (
-		Select 1 from DeleteRows
-		WHERE DeleteRows.scene_id=scene_tags.scene_id  
-		  AND DeleteRows.tag_group_tag_id=scene_tags.tag_id
-		)
-	`)
+	// MariaDB does not support "with" on a delete before version 12.3, so subqueries are used instead.
+	// MySQL needs the extra level of subquery, as it reads the same table that it is deleting from
+	// Changed to use "not exists" for a performance improvement, joining to a subquery was much slower on a large database
+	err = db.Exec(`
+	delete from scene_tags
+	where tag_id in (select tag_group_tag_id from tag_groups)
+	and (scene_id, tag_id) in (
+		select DeleteRows.scene_id, DeleteRows.tag_group_tag_id
+		from (
+			select distinct st.scene_id, tg.tag_group_tag_id
+			from tag_groups tg
+			join scene_tags st on st.tag_id = tg.tag_group_tag_id
+			where not exists (
+				select 1
+				from tag_group_tags tgt
+				join scene_tags st2 on st2.tag_id = tgt.tag_id
+				where tgt.tag_group_id = tg.id and st2.scene_id = st.scene_id
+			)
+		) DeleteRows
+	)
+	`).Error
+	if err != nil {
+		log.Errorf("Error removing tag groups from scenes: %s", err)
+	}
 
 	var tag Tag
 	tag.CountTags()
