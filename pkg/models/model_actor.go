@@ -196,10 +196,9 @@ func QueryActors(r RequestActorList, enablePreload bool) ResponseActorList {
 			if err == nil {
 				tx = tx.Where("id = ?", id)
 			} else {
-				// probably dont need to check stash for the  aliases as if they are linked they will have been pulled over
-				//tx = tx.Where("(name like ? or aliases like ? or (select count(*) from external_reference_links erl_af JOIN  external_references er_af  on  erl_af.external_reference_id  = er_af.id where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and (JSON_VALUE(er_af.external_data , '$.name') like ? or JSON_SEARCH(er_af.external_data, 'one', ?, NULL, '$.aliases') is not NULL)) > 0)", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%", "%"+r.ActorFilter.OrElse("%")+"%")
 				filter = "%" + r.ActorFilter.OrElse("%") + "%"
-				tx = tx.Where("(name like ? or aliases like ? or (select count(*) from external_reference_links erl_af JOIN  external_references er_af  on  erl_af.external_reference_id  = er_af.id where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and (JSON_VALUE(er_af.external_data , '$.name') like ? )) > 0)", filter, filter, filter)
+				// use JSON_EXTRACT, JSON_VALUE is not available in SQLite
+				tx = tx.Where("(name like ? or aliases like ? or (select count(*) from external_reference_links erl_af JOIN  external_references er_af  on  erl_af.external_reference_id  = er_af.id where erl_af.internal_db_id = actors.id and erl_af.internal_table ='actors' and erl_af.external_source = 'stashdb performer' and (JSON_EXTRACT(er_af.external_data, '$.name') like ? )) > 0)", filter, filter, filter)
 			}
 		}
 	}
